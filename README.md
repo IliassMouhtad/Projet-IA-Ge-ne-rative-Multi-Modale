@@ -2,7 +2,17 @@
 
 Application RAG (Retrieval-Augmented Generation) multimodale et agentique autonome conçue selon les spécifications techniques de **`Activite_RAG_Multimodal_Agentique.pdf`**. Elle est capable d'extraire, d'indexer et d'interroger conjointement du texte, des tableaux structurés et des images d'un document technique (*Attention Is All You Need* ou tout document technique de maintenance).
 
-Le système repose sur un espace vectoriel latent commun **CLIP (ViT-B-32)**, un stockage vectoriel haute performance **PostgreSQL + PGVector**, une orchestration agentique **LangGraph** (Pattern ReAct), une génération locale via **Qwen 2.5 (Ollama)** et une interface interactive **Streamlit**.
+Le système repose sur un espace vectoriel latent commun **CLIP (ViT-B-32)**, un stockage vectoriel haute performance **PostgreSQL + PGVector** (avec support local SQLite + NumPy sans Docker), une orchestration agentique **LangGraph** (Pattern ReAct), une génération locale via **Qwen 2.5 (Ollama)** et une interface interactive **Streamlit**.
+
+---
+
+## 📸 Aperçu de l'Application
+
+### 1. Interface Principale & Configuration Multimodale
+![Interface d'accueil RAG Multimodal & Agentique](screenshots/interface_accueil.png)
+
+### 2. Cycle ReAct (LangGraph) & Synthèse Locale avec Qwen 2.5 (Ollama)
+![Trajectoire ReAct LangGraph et réponse synthétisée par Qwen 2.5](screenshots/reponse_react_qwen.jpg)
 
 ---
 
