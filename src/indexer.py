@@ -12,9 +12,10 @@ from src.config import (
     DB_NAME,
     DB_USER,
     DB_PASSWORD,
+    get_active_vector_backend,
 )
 from src.embeddings import get_embedding_model, get_clip_manager
-from src.storage import get_vector_store
+from src.storage import get_vector_store, get_local_vector_store
 from src.extractor import MultimodalPDFExtractor
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,10 @@ class MultimodalIndexer:
         self.clip_manager = get_clip_manager()
 
     def check_existing_doc_hash(self, doc_hash: str) -> int:
-        """Check how many records already exist in PGVector with the same document hash."""
+        """Check how many records already exist in the vector store with the same document hash."""
+        if get_active_vector_backend() == "local":
+            return get_local_vector_store(self.table_name).count_doc_hash(doc_hash)
+
         try:
             conn = psycopg2.connect(
                 host=DB_HOST,
@@ -74,6 +78,11 @@ class MultimodalIndexer:
 
     def delete_existing_doc(self, doc_hash: str):
         """Remove previously indexed records for this document hash to allow clean reindexing."""
+        if get_active_vector_backend() == "local":
+            deleted_count = get_local_vector_store(self.table_name).delete_doc_hash(doc_hash)
+            logger.info(f"Purged {deleted_count} existing records for doc_hash {doc_hash[:10]}... from local SQLite store.")
+            return
+
         try:
             conn = psycopg2.connect(
                 host=DB_HOST,
@@ -150,20 +159,24 @@ class MultimodalIndexer:
                 # Text chunk or table markdown
                 node.embedding = self.clip_manager.embed_text(node.get_content())
 
-        # 3. Initialize Storage Context with PGVector
-        vector_store = get_vector_store(table_name=self.table_name)
-        storage_context = StorageContext.from_defaults(vector_store=vector_store)
-        embed_model = get_embedding_model()
+        # 3. Store into active Vector Store (Local SQLite+NumPy or PGVector)
+        if get_active_vector_backend() == "local":
+            local_store = get_local_vector_store(table_name=self.table_name)
+            local_store.upsert_nodes(nodes)
+            index = None
+        else:
+            vector_store = get_vector_store(table_name=self.table_name)
+            storage_context = StorageContext.from_defaults(vector_store=vector_store)
+            embed_model = get_embedding_model()
 
-        # 4. Insert into PGVector
-        logger.info(f"Storing {len(nodes)} multimodal nodes into PGVector table '{self.table_name}'...")
-        index = VectorStoreIndex(
-            nodes=nodes,
-            storage_context=storage_context,
-            embed_model=embed_model,
-            show_progress=True,
-        )
-        logger.info(f"Multimodal nodes successfully indexed into PGVector!")
+            logger.info(f"Storing {len(nodes)} multimodal nodes into PGVector table '{self.table_name}'...")
+            index = VectorStoreIndex(
+                nodes=nodes,
+                storage_context=storage_context,
+                embed_model=embed_model,
+                show_progress=True,
+            )
+            logger.info(f"Multimodal nodes successfully indexed into PGVector!")
 
         stats = {
             "document": self.pdf_path.name,

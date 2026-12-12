@@ -19,8 +19,10 @@ from src.config import (
     DB_NAME,
     DB_USER,
     DB_PASSWORD,
+    get_active_vector_backend,
 )
 from src.embeddings import get_clip_manager
+from src.storage import get_local_vector_store
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +42,11 @@ class MultimodalRetriever:
         self, query_embedding: List[float], top_k: int
     ) -> List[Dict[str, Any]]:
         """
-        Query PGVector directly using cosine similarity (1 - cosine distance <=>).
+        Query the active vector store (Local SQLite+NumPy or PGVector) using cosine similarity.
         """
+        if get_active_vector_backend() == "local":
+            return get_local_vector_store(self.table_name).query_by_embedding(query_embedding, top_k=top_k)
+
         table = f"data_{self.table_name}"
         embedding_str = "[" + ",".join(f"{x:.6f}" for x in query_embedding) + "]"
         

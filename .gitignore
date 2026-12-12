@@ -27,6 +27,7 @@ wheels/
 # Environment variables & secrets
 .env
 *.local
+*.db
 
 # Temporary files & uploads
 temp_queries/
@@ -45,3 +46,4 @@ tmp/
 .DS_Store
 Thumbs.db
 desktop.ini
+
