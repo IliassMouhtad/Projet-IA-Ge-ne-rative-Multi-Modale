@@ -23,7 +23,11 @@ class MultimodalCLIPEmbeddings:
         self.model_name = model_name
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         logger.info(f"Loading Multimodal CLIP model '{model_name}' on {self.device}...")
-        self.model = SentenceTransformer(model_name, device=self.device)
+        try:
+            # Avoid slow HuggingFace Hub network round-trips when cached locally
+            self.model = SentenceTransformer(model_name, device=self.device, local_files_only=True)
+        except Exception:
+            self.model = SentenceTransformer(model_name, device=self.device)
         self.dimension = EMBEDDING_DIM
         logger.info(f"Multimodal CLIP model '{model_name}' ready (dimension: {self.dimension}).")
 
