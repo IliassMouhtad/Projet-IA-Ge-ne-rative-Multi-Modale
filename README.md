@@ -115,3 +115,20 @@ Scénarios disponibles :
 2. Question architecturale (Figure 1 du Transformer).
 3. Question tabulaire (Scores BLEU et hyperparamètres).
 4. Question multimodale avec chemin d'image en entrée.
+
+---
+
+## 🎫 Étape 3 — Orchestration Agentique LangGraph & Serveur MCP (Semaine 4)
+
+Cette étape ajoute un workflow contrôlé de maintenance industrielle relié à un **serveur MCP (FastMCP / JSON-RPC stdio)** avec **approbation humaine explicite (`LangGraph interrupt`)**, contrôle d'accès **RBAC** côté serveur et **idempotence** :
+
+- **L3.1 — Workflow LangGraph documenté :** [`src/mcp_workflow.py`](src/mcp_workflow.py) & [`docs/ETAPE3_WORKFLOW_MCP.md`](docs/ETAPE3_WORKFLOW_MCP.md)
+- **L3.2 — Serveur MCP de démonstration :** [`src/mcp_server.py`](src/mcp_server.py) exposant `get_equipment_history(equipment_id)`, `get_open_tickets(equipment_id)` et `create_ticket(equipment_id, title, description, approval_token)`
+- **L3.3 — Client MCP intégré :** [`src/mcp_client.py`](src/mcp_client.py) (`mcp.ClientSession` + `stdio_client`)
+- **L3.4 — Génération de brouillons de tickets :** modèle Pydantic `TicketDraft` (avec option de rédaction via Qwen 2.5 local)
+- **L3.5 — Validation humaine & contrôles d'accès :** [`src/mcp_security.py`](src/mcp_security.py) (RBAC serveur, jeton HMAC-SHA256 lié au contenu exact et à l'utilisateur, idempotence SQLite, journal d'audit)
+- **L3.6 — Démonstration de bout en bout :** onglet **`🎫 Maintenance & MCP (Étape 3)`** dans `app.py` et suite de tests automatisés :
+
+```bash
+.\.venv\Scripts\python.exe test_mcp_workflow.py
+```

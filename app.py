@@ -25,6 +25,7 @@ from src.config import (
     DB_PORT,
     DB_NAME,
     get_available_ollama_models,
+    get_active_vector_backend,
 )
 
 # Custom responsive CSS styling (Dark Mode & Light Mode compatible)
@@ -57,8 +58,10 @@ st.markdown("""
 
 @st.cache_resource
 def get_cached_agent(provider_name: str):
-    """Lazy-load and cache the compiled LangGraph agent in memory."""
+    """Lazy-load and cache the compiled LangGraph agent and CLIP retriever in memory."""
     from src.agent import MultimodalRAGAgent
+    from src.tools import get_retriever
+    get_retriever()
     return MultimodalRAGAgent(provider=provider_name)
 
 
@@ -67,6 +70,13 @@ def get_cached_retriever():
     """Lazy-load and cache the multimodal retriever instance."""
     from src.query_engine import MultimodalRetriever
     return MultimodalRetriever(similarity_top_k=4)
+
+
+@st.cache_resource
+def get_cached_mcp_runner():
+    """Cache the LangGraph HITL Maintenance + MCP workflow runner (keeps MemorySaver state)."""
+    from src.mcp_workflow import MaintenanceWorkflowRunner
+    return MaintenanceWorkflowRunner()
 
 
 # ==============================================================================
@@ -132,13 +142,18 @@ with st.sidebar:
     else:
         st.info("ℹ️ Ollama : Aucun modèle local prêt ou Ollama éteint.")
 
-    top_k_val = st.slider("Nombre de résultats (top_k) :", min_value=1, max_value=8, value=3)
+    top_k_val = st.slider("Nombre de résultats (top_k) :", min_value=1, max_value=8, value=2)
 
     st.divider()
     st.subheader("3. Architecture Active")
+    backend_label = (
+        "SQLite + NumPy (Local, sans Docker)"
+        if get_active_vector_backend() == "local"
+        else "PostgreSQL + PGVector"
+    )
     st.markdown(f"""
     - **Embeddings :** `{EMBEDDING_MODEL_NAME}` (CLIP {EMBEDDING_DIM}d)
-    - **Base Vectorielle :** `PostgreSQL + PGVector`
+    - **Base Vectorielle :** `{backend_label}`
     - **Table :** `{PG_TABLE_NAME}`
     - **Orchestrateur :** `LangChain / LangGraph` (ReAct)
     """)
@@ -154,8 +169,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_chat, tab_gallery, tab_retriever = st.tabs([
+tab_chat, tab_mcp, tab_gallery, tab_retriever = st.tabs([
     "💬 Chat Agentique (ReAct)",
+    "🎫 Maintenance & MCP (Étape 3)",
     "🖼️ Médias & Tableaux Extraits",
     "🔍 Recherche Vectorielle Directe",
 ])
@@ -204,15 +220,20 @@ with tab_chat:
         if not query_to_run:
             st.warning("Veuillez saisir une question textuelle ou sélectionner une image.")
         else:
-            with st.spinner("L'agent ReAct réfléchit et interroge l'espace latent multimodal..."):
-                try:
-                    from langchain_core.messages import AIMessage, ToolMessage, HumanMessage
+            try:
+                from langchain_core.messages import AIMessage, ToolMessage
 
+                with st.spinner("Recherche vectorielle multimodale CLIP..."):
                     agent = get_cached_agent(llm_choice)
-                    result = agent.run(query_to_run)
-                    trajectory = result.get("trajectory", [])
-                    final_answer = result.get("final_answer", "")
+                    step_data = agent.retrieve_step(query_to_run, top_k=top_k_val)
 
+                trajectory = step_data.get("trajectory", [])
+                retrieved_items = step_data.get("retrieved_items", [])
+
+                if step_data.get("is_greeting"):
+                    st.markdown("### ✨ Réponse de l'Agent IA")
+                    st.markdown(step_data["direct_answer"])
+                else:
                     # 1. Trajectoire ReAct (Thought -> Action -> Observation)
                     with st.expander("🧠 Voir la trajectoire de raisonnement ReAct (LangGraph)", expanded=True):
                         for step_i, msg in enumerate(trajectory, start=1):
@@ -222,17 +243,10 @@ with tab_chat:
                                 for tc in msg.tool_calls:
                                     st.code(f"Appel d'outil : {tc['name']}\nArguments : {tc['args']}", language="python")
                             elif isinstance(msg, ToolMessage):
-                                st.markdown(f"**Étape {step_i} — 🔍 OBSERVATION DU CORPS (BODY / PGVector) :**")
+                                st.markdown(f"**Étape {step_i} — 🔍 OBSERVATION DU CORPS (BODY / Vector Store) :**")
                                 st.text_area("Contenu retourné :", msg.content, height=180, disabled=True)
 
-                    # 2. Réponse Finale de l'Agent
-                    st.markdown("### ✨ Réponse Synthétisée de l'Agent IA")
-                    st.markdown(final_answer)
-
-                    # 3. Extraction et affichage visuel des images retrouvées dans le contexte
-                    retriever = get_cached_retriever()
-                    retrieved_items = retriever.retrieve(query_to_run, top_k=top_k_val)
-
+                    # 2. Affichage immédiat des images associées (sans attendre la fin du LLM)
                     image_items = [it for it in retrieved_items if it.get("type") == "image"]
                     if image_items:
                         st.markdown("#### 🖼️ Figures et Diagrammes associés retrouvés :")
@@ -248,12 +262,172 @@ with tab_chat:
                                         width="stretch",
                                     )
 
-                except Exception as e:
-                    st.error(f"Une erreur est survenue lors de l'exécution de l'agent : {e}")
+                    # 3. Réponse Finale en streaming temps réel
+                    st.markdown("### ✨ Réponse Synthétisée de l'Agent IA")
+                    st.write_stream(agent.stream_synthesis(trajectory))
+
+            except Exception as e:
+                st.error(f"Une erreur est survenue lors de l'exécution de l'agent : {e}")
 
 
 # ------------------------------------------------------------------------------
-# ONGLET 2 : Galerie des Médias & Tableaux Extraits
+# ONGLET 2 : Maintenance & MCP (Étape 3 — LangGraph HITL + Serveur/Client MCP)
+# ------------------------------------------------------------------------------
+with tab_mcp:
+    st.markdown("### 🎫 Orchestration Agentique & MCP — Maintenance Contrôlée (Étape 3)")
+    st.caption(
+        "Workflow LangGraph avec consultation MCP (`get_equipment_history`, `get_open_tickets`), "
+        "brouillon structuré, interruption humaine explicite (`interrupt`) et création sécurisée (`create_ticket`) "
+        "avec RBAC, jeton HMAC lié au contenu et idempotence."
+    )
+
+    from src.mcp_security import USER_ROLES
+    from src.mcp_server import MaintenanceDatabase
+
+    col_m1, col_m2, col_m3 = st.columns([1.2, 1.2, 1])
+    with col_m1:
+        user_options = [f"{uid} ({role})" for uid, role in USER_ROLES.items()]
+        selected_user_label = st.selectbox("Identité opérateur (RBAC) :", user_options, index=0)
+        selected_user_id = selected_user_label.split(" ")[0]
+    with col_m2:
+        selected_equipment = st.selectbox(
+            "Équipement cible :",
+            ["PUMP-101", "COMP-202", "CONV-303", "TURB-404"],
+            index=0,
+        )
+    with col_m3:
+        use_ollama_draft = st.checkbox(
+            "Rédiger le brouillon via Qwen 2.5 (Ollama)",
+            value=False,
+            help="Décochez pour un brouillon instantané, cochez pour formuler le texte via Qwen 2.5 local.",
+        )
+
+    issue_input = st.text_area(
+        "Description de l'anomalie observée :",
+        value="Fuite persistante sur la garniture mécanique et hausse de température du palier à 82°C.",
+        height=80,
+    )
+
+    if st.button("🔍 Consulter MCP & Préparer le Brouillon de Ticket", type="primary"):
+        if not issue_input.strip():
+            st.warning("Veuillez décrire l'anomalie observée.")
+        else:
+            with st.spinner("Exécution du workflow LangGraph (check_access → consult_mcp → draft_ticket → interrupt)..."):
+                runner = get_cached_mcp_runner()
+                run_res = runner.start_workflow(
+                    user_id=selected_user_id,
+                    equipment_id=selected_equipment,
+                    issue_description=issue_input.strip(),
+                    use_llm=use_ollama_draft,
+                )
+                st.session_state["mcp_run"] = run_res
+                st.session_state["mcp_last_token"] = None
+
+    mcp_run = st.session_state.get("mcp_run")
+    if mcp_run:
+        state = mcp_run.get("state", {})
+        interrupted = mcp_run.get("interrupted", False)
+
+        # Trace des transitions LangGraph
+        with st.expander("🧭 Trace du graphe d'états LangGraph", expanded=True):
+            for step_line in state.get("trace", []):
+                st.markdown(f"- `{step_line}`")
+
+        # Données MCP consultées
+        col_h, col_t = st.columns(2)
+        with col_h:
+            st.markdown("#### 📜 Historique MCP (`get_equipment_history`)")
+            hist_res = state.get("history_result", {})
+            if hist_res.get("status") == "ok":
+                eq = hist_res.get("equipment", {})
+                st.info(f"**{eq.get('equipment_id')}** — {eq.get('name')} | État : `{eq.get('status')}` | {eq.get('location')}")
+                for ev in hist_res.get("history", []):
+                    st.markdown(f"- **{ev['event_date']}** `{ev['event_type']}` ({ev['technician']}) : {ev['summary']}")
+            elif hist_res:
+                st.error(hist_res.get("error", "Erreur MCP"))
+
+        with col_t:
+            st.markdown("#### 📂 Tickets Ouverts MCP (`get_open_tickets`)")
+            tck_res = state.get("open_tickets_result", {})
+            if tck_res.get("status") == "ok":
+                open_list = tck_res.get("open_tickets", [])
+                if open_list:
+                    for tk in open_list:
+                        st.warning(f"**{tk['ticket_id']}** : {tk['title']}\n\n_{tk['description']}_")
+                else:
+                    st.success("Aucun ticket ouvert actuellement sur cet équipement.")
+            elif tck_res:
+                st.error(tck_res.get("error", "Erreur MCP"))
+
+        # Brouillon de ticket & interruption HITL
+        draft = state.get("ticket_draft")
+        if draft:
+            st.divider()
+            st.markdown("#### 📝 Brouillon de Ticket Généré (Pydantic `TicketDraft`)")
+            if draft.get("warning_existing_tickets"):
+                st.warning(draft["warning_existing_tickets"])
+
+            st.markdown(f"**Titre :** `{draft['title']}`  \n**Priorité :** `{draft['priority']}` | **Clé d'idempotence :** `{draft['idempotency_key']}` | **SHA-256 :** `{draft['content_hash'][:16]}...`")
+            st.text_area("Description exacte soumise à approbation :", draft["description"], height=125, disabled=True)
+
+            if interrupted:
+                st.warning(
+                    "⏸️ **Workflow interrompu (`LangGraph interrupt`)** : aucun ticket n'a encore été créé. "
+                    "Une approbation humaine explicite est requise."
+                )
+                col_a1, col_a2 = st.columns(2)
+                with col_a1:
+                    if st.button("✅ Approuver ce contenu exact et créer le ticket via MCP", type="primary"):
+                        runner = get_cached_mcp_runner()
+                        resumed = runner.approve_and_resume(
+                            thread_id=mcp_run["thread_id"],
+                            approving_user_id=selected_user_id,
+                        )
+                        st.session_state["mcp_run"] = resumed
+                        st.session_state["mcp_last_token"] = resumed.get("approval_token")
+                        st.rerun()
+                with col_a2:
+                    if st.button("❌ Annuler la création du ticket"):
+                        runner = get_cached_mcp_runner()
+                        resumed = runner.reject_and_resume(
+                            thread_id=mcp_run["thread_id"],
+                            rejecting_user_id=selected_user_id,
+                        )
+                        st.session_state["mcp_run"] = resumed
+                        st.rerun()
+            else:
+                creation_res = state.get("creation_result", {})
+                final_status = state.get("status")
+                if final_status == "created":
+                    st.success(creation_res.get("message", "Ticket créé avec succès."))
+                    st.json(creation_res.get("ticket", {}))
+                    if st.session_state.get("mcp_last_token"):
+                        if st.button("🔁 Tester l'idempotence (renvoyer exactement la même création MCP)"):
+                            runner = get_cached_mcp_runner()
+                            dup_res = runner.mcp_client.create_ticket(
+                                equipment_id=draft["equipment_id"],
+                                title=draft["title"],
+                                description=draft["description"],
+                                approval_token=st.session_state["mcp_last_token"],
+                                user_id=selected_user_id,
+                            )
+                            st.info(f"Réponse serveur MCP (idempotence) : {dup_res.get('message')}")
+                            st.json(dup_res)
+                elif final_status == "cancelled":
+                    st.info("🚫 Workflow annulé par l'opérateur : aucun ticket n'a été créé.")
+                elif final_status in ("denied", "rejected", "error"):
+                    st.error(f"🛑 Action bloquée côté serveur MCP ({final_status}) : {state.get('error')}")
+
+    with st.expander("🛡️ Journal d'audit serveur MCP (10 dernières actions)", expanded=False):
+        audit_rows = MaintenanceDatabase().get_recent_audit_logs(limit=10)
+        if audit_rows:
+            st.dataframe(audit_rows, use_container_width=True)
+        else:
+            st.info("Aucune action journalisée pour le moment.")
+
+
+# ------------------------------------------------------------------------------
+# ONGLET 3 : Galerie des Médias & Tableaux Extraits
 # ------------------------------------------------------------------------------
 with tab_gallery:
     st.markdown("### Médias, Schémas et Tableaux extraits du document")
