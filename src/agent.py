@@ -1,6 +1,8 @@
 import os
+import re
 import logging
-from typing import List, Dict, Any, Optional
+import threading
+from typing import List, Dict, Any, Optional, Tuple
 from pathlib import Path
 
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, SystemMessage, ToolMessage
@@ -12,7 +14,157 @@ from src.tools import multimodal_retriever_tool
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = "Réponds en français de façon concise (3 à 4 phrases max) uniquement à partir du contexte fourni, en citant les pages et figures."
+SYSTEM_PROMPT = (
+    "Tu es un assistant RAG multimodal francophone. Réponds de façon précise et concise (3 à 4 phrases max) "
+    "en tenant compte de l'historique de la conversation pour les questions de suivi, et uniquement à partir du contexte fourni "
+    "(cite la page et les formules/figures exactes)."
+)
+
+# Tuned Ollama CPU settings (keep consistent across warmup & inference to avoid model reloads)
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "1024"))
+OLLAMA_NUM_THREAD = int(os.getenv("OLLAMA_NUM_THREAD", str(max(os.cpu_count() or 4, 8))))
+OLLAMA_NUM_BATCH = int(os.getenv("OLLAMA_NUM_BATCH", "256"))
+OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "160"))
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "60m")
+
+_warmup_started = False
+
+
+def warmup_ollama_async(ollama_base_url: Optional[str] = None, model: Optional[str] = None):
+    """Pre-load the Ollama model in RAM in a background thread so the first user query has 0s load latency."""
+    global _warmup_started
+    if _warmup_started:
+        return
+    _warmup_started = True
+
+    base_url = ollama_base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    target_model = model or os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+
+    def _ping():
+        try:
+            import urllib.request
+            import json
+            available = get_available_ollama_models(base_url)
+            if not available:
+                return
+            chosen = target_model if any(m == target_model or m.startswith(f"{target_model}:") for m in available) else available[0]
+            payload = {
+                "model": chosen,
+                "messages": [{"role": "user", "content": "ok"}],
+                "stream": False,
+                "keep_alive": OLLAMA_KEEP_ALIVE,
+                "options": {
+                    "num_ctx": OLLAMA_NUM_CTX,
+                    "num_thread": OLLAMA_NUM_THREAD,
+                    "num_batch": OLLAMA_NUM_BATCH,
+                    "num_predict": 1,
+                },
+            }
+            req = urllib.request.Request(
+                f"{base_url}/api/chat",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=30.0):
+                pass
+            logger.info(f"Ollama model '{chosen}' pre-warmed (ctx={OLLAMA_NUM_CTX}, threads={OLLAMA_NUM_THREAD}).")
+        except Exception:
+            pass
+
+    threading.Thread(target=_ping, daemon=True).start()
+
+
+def _extract_focused_snippet(text: str, query: str, max_chars: int = 500) -> str:
+    """
+    Extract a focused window around the best matching keywords/formulas in `text`.
+    Preserves exact formulas & facts while cutting irrelevant filler tokens for faster CPU prompt eval.
+    """
+    clean = re.sub(r"[ \t]+", " ", text or "").strip()
+    if len(clean) <= max_chars:
+        return clean
+
+    from src.query_engine import _normalize_tokens, _FR_EN_EXPANSIONS
+
+    q_tokens = _normalize_tokens(query)
+    expanded = set(q_tokens)
+    for tok in q_tokens:
+        if tok in _FR_EN_EXPANSIONS:
+            expanded.update(_FR_EN_EXPANSIONS[tok])
+
+    lower = clean.lower()
+    best_pos = 0
+    best_score = -1
+    step = 60
+    for start in range(0, max(1, len(clean) - max_chars + 1), step):
+        window = lower[start : start + max_chars]
+        score = sum(1 for kw in expanded if kw in window)
+        if "softmax(" in window or "attention(q, k, v)" in window:
+            score += 6
+        if "multihead(q, k, v)" in window:
+            score += 4
+        if score > best_score:
+            best_score = score
+            best_pos = start
+
+    # Snap start to word boundary
+    if best_pos > 0:
+        space_idx = clean.find(" ", best_pos)
+        if 0 < space_idx - best_pos < 25:
+            best_pos = space_idx + 1
+
+    snippet = clean[best_pos : best_pos + max_chars].strip()
+    if best_pos > 0:
+        snippet = "..." + snippet
+    if best_pos + max_chars < len(clean):
+        snippet = snippet + "..."
+    return snippet
+
+
+def _stream_ollama_direct(
+    messages: List[BaseMessage],
+    model: str,
+    base_url: str,
+):
+    """
+    Stream tokens directly from Ollama `/api/chat` with `num_batch` tuned for CPU
+    (langchain-ollama does not expose `num_batch`, which gives ~3x faster CPU prompt eval).
+    """
+    import json
+    import urllib.request
+
+    api_messages = []
+    for m in messages:
+        role = "system" if isinstance(m, SystemMessage) else ("assistant" if isinstance(m, AIMessage) else "user")
+        api_messages.append({"role": role, "content": str(m.content)})
+
+    payload = {
+        "model": model,
+        "messages": api_messages,
+        "stream": True,
+        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "options": {
+            "temperature": 0.1,
+            "num_ctx": OLLAMA_NUM_CTX,
+            "num_thread": OLLAMA_NUM_THREAD,
+            "num_batch": OLLAMA_NUM_BATCH,
+            "num_predict": OLLAMA_NUM_PREDICT,
+        },
+    }
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=120.0) as resp:
+        for raw_line in resp:
+            if not raw_line:
+                continue
+            data = json.loads(raw_line.decode("utf-8"))
+            chunk = data.get("message", {}).get("content", "")
+            if chunk:
+                yield chunk
+            if data.get("done"):
+                break
 
 def get_available_ollama_models(ollama_base_url: str = "http://127.0.0.1:11434") -> List[str]:
     """Retrieve the list of downloaded models in the local Ollama instance."""
@@ -53,15 +205,18 @@ def get_llm(provider: Optional[str] = None):
                     chosen_model = qwen_matches[0] if qwen_matches else available_models[0]
 
                 from langchain_ollama import ChatOllama
-                logger.info(f"Using open-source Ollama with model '{chosen_model}' at {ollama_base_url} (4 threads).")
+                logger.info(
+                    f"Using open-source Ollama with model '{chosen_model}' at {ollama_base_url} "
+                    f"(ctx={OLLAMA_NUM_CTX}, threads={OLLAMA_NUM_THREAD})."
+                )
                 return ChatOllama(
                     model=chosen_model,
                     base_url=ollama_base_url,
-                    temperature=0.2,
-                    num_predict=200,
-                    num_ctx=2048,
-                    num_thread=4,
-                    keep_alive="30m",
+                    temperature=0.1,
+                    num_predict=OLLAMA_NUM_PREDICT,
+                    num_ctx=OLLAMA_NUM_CTX,
+                    num_thread=OLLAMA_NUM_THREAD,
+                    keep_alive=OLLAMA_KEEP_ALIVE,
                 )
             elif selected_provider == "ollama":
                 logger.warning(f"Ollama reachable at {ollama_base_url} but no models installed yet. Falling back to Local Reasoner.")
@@ -151,8 +306,65 @@ class LocalReActReasoner:
         )
 
 
-def _build_synthesis_messages(messages: List[BaseMessage]) -> List[BaseMessage]:
-    """Build a compact prompt for the final synthesis turn without tool-schema or decorative overhead."""
+def _format_recent_history(
+    chat_history: Optional[List[Dict[str, str]]],
+    max_messages: int = 6,
+    max_chars_per_msg: int = 280,
+) -> List[BaseMessage]:
+    """Convert recent UI chat turns into compact LangChain messages bounded for CPU num_ctx."""
+    if not chat_history:
+        return []
+    recent = chat_history[-max_messages:]
+    lc_msgs: List[BaseMessage] = []
+    for turn in recent:
+        role = str(turn.get("role", "")).lower()
+        content = re.sub(r"\s+", " ", str(turn.get("content", ""))).strip()
+        if not content:
+            continue
+        if len(content) > max_chars_per_msg:
+            content = content[:max_chars_per_msg].rstrip() + "..."
+        if role == "user":
+            lc_msgs.append(HumanMessage(content=content))
+        elif role == "assistant":
+            lc_msgs.append(AIMessage(content=content))
+    return lc_msgs
+
+
+def _contextualize_retrieval_query(query: str, chat_history: Optional[List[Dict[str, str]]]) -> str:
+    """For short follow-up questions, prepend the previous user topic so retrieval stays on-topic."""
+    if not chat_history:
+        return query
+    q_stripped = query.strip()
+    if Path(q_stripped).exists():
+        return query
+    words = q_stripped.split()
+    lower = q_stripped.lower()
+    follow_up_markers = (
+        "et ", "ca ", "ça ", "cela", "elle", "il ", "ils ", "elles ", "ce ", "cette ",
+        "detaille", "détaille", "explique", "precise", "précise", "pourquoi", "comment",
+        "exemple", "plus", "suite", "resume", "résume", "traduis",
+    )
+    is_follow_up = len(words) <= 7 or any(lower.startswith(m) for m in follow_up_markers)
+    if not is_follow_up:
+        return query
+
+    prev_user_q = ""
+    for turn in reversed(chat_history):
+        if str(turn.get("role", "")).lower() == "user":
+            candidate = str(turn.get("content", "")).strip()
+            if candidate and candidate.lower() != lower and not Path(candidate).exists():
+                prev_user_q = candidate
+                break
+    if not prev_user_q:
+        return query
+    return f"{prev_user_q} — {q_stripped}"
+
+
+def _build_synthesis_messages(
+    messages: List[BaseMessage],
+    chat_history: Optional[List[Dict[str, str]]] = None,
+) -> List[BaseMessage]:
+    """Build a compact multi-turn prompt for the final synthesis turn without tool-schema or decorative overhead."""
     user_query = ""
     tool_content = ""
     for m in reversed(messages):
@@ -171,10 +383,10 @@ def _build_synthesis_messages(messages: List[BaseMessage]) -> List[BaseMessage]:
     ]
     compact_context = "\n".join(compact_lines)
 
-    return [
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=f"Question : {user_query}\n\nContexte :\n{compact_context}"),
-    ]
+    result: List[BaseMessage] = [SystemMessage(content=SYSTEM_PROMPT)]
+    result.extend(_format_recent_history(chat_history))
+    result.append(HumanMessage(content=f"Question : {user_query}\n\nContexte :\n{compact_context}"))
+    return result
 
 
 def build_multimodal_rag_agent(provider: Optional[str] = None, default_top_k: int = 3):
@@ -265,6 +477,7 @@ class MultimodalRAGAgent:
         self.provider = provider
         self.llm = get_llm(provider=provider)
         self.graph = build_multimodal_rag_agent(provider=provider)
+        self._answer_cache: Dict[Tuple[str, str], str] = {}
 
     def run(self, query: str, top_k: int = 3) -> Dict[str, Any]:
         """
@@ -291,7 +504,12 @@ class MultimodalRAGAgent:
             "trajectory": trajectory,
         }
 
-    def retrieve_step(self, query: str, top_k: int = 3) -> Dict[str, Any]:
+    def retrieve_step(
+        self,
+        query: str,
+        top_k: int = 3,
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> Dict[str, Any]:
         """
         Run only the Thought + Tool retrieval step so the UI can display
         the ReAct trajectory and images immediately before streaming the LLM answer.
@@ -317,16 +535,22 @@ class MultimodalRAGAgent:
 
         from src.tools import get_retriever
         retriever = get_retriever()
-        retrieved_items = retriever.retrieve(query, top_k=top_k)
+        retrieval_query = _contextualize_retrieval_query(query, chat_history)
+        retrieved_items = retriever.retrieve(retrieval_query, top_k=top_k)
 
+        ctx_note = (
+            f"\nRequête contextualisée avec l'historique : '{retrieval_query}'."
+            if retrieval_query != query
+            else ""
+        )
         thought_text = (
-            f"[Raisonnement ReAct / Thought] Analyse de la requête utilisateur : '{query}'.\n"
+            f"[Raisonnement ReAct / Thought] Analyse de la requête utilisateur : '{query}'.{ctx_note}\n"
             f"Interrogation de la base vectorielle multimodale via CLIP pour récupérer les passages textuels, tables ou figures.\n"
-            f"Action : `multimodal_retriever_tool(query='{query}', top_k={top_k})`."
+            f"Action : `multimodal_retriever_tool(query='{retrieval_query}', top_k={top_k})`."
         )
         tool_call = {
             "name": "multimodal_retriever_tool",
-            "args": {"query": query, "top_k": top_k},
+            "args": {"query": retrieval_query, "top_k": top_k},
             "id": "call_multimodal_retriever_001",
         }
         thought_msg = AIMessage(content=thought_text, tool_calls=[tool_call])
@@ -347,11 +571,11 @@ class MultimodalRAGAgent:
                 if res_type == "IMAGE":
                     lines.append(f"  - Fichier Image : {res.get('image_path')}")
                     lines.append(f"  - Légende/Figure : {res.get('caption')}")
-                    lines.append(f"  - Description : {res.get('text', '')[:250]}...")
+                    lines.append(f"  - Description : {_extract_focused_snippet(res.get('text', ''), query, 200)}")
                 elif res_type == "TABLE":
-                    lines.append(f"  - Tableau Markdown :\n{res.get('text', '')[:500]}")
+                    lines.append(f"  - Tableau Markdown :\n{_extract_focused_snippet(res.get('text', ''), query, 450)}")
                 else:
-                    lines.append(f"  - Extrait Textuel :\n{res.get('text', '')[:650]}...")
+                    lines.append(f"  - Extrait Textuel :\n{_extract_focused_snippet(res.get('text', ''), query, 500)}")
                 lines.append("-" * 40)
             obs_text = "\n".join(lines)
 
@@ -370,19 +594,47 @@ class MultimodalRAGAgent:
                 logger.info("Ollama is now reachable — switched automatically from LocalReActReasoner to live LLM.")
                 self.llm = refreshed
 
-    def stream_synthesis(self, trajectory: List[BaseMessage]):
-        """Stream final answer tokens from the LLM (or yield directly for LocalReActReasoner)."""
+    def stream_synthesis(
+        self,
+        trajectory: List[BaseMessage],
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ):
+        """Stream final answer tokens from the LLM (preserving recent conversation context)."""
         self._ensure_live_llm()
         if isinstance(self.llm, LocalReActReasoner):
             yield self.llm.invoke(trajectory).content
             return
 
-        synthesis_messages = _build_synthesis_messages(trajectory)
-        if hasattr(self.llm, "stream"):
+        synthesis_messages = _build_synthesis_messages(trajectory, chat_history=chat_history)
+        model_id = getattr(self.llm, "model", type(self.llm).__name__)
+        history_sig = "|".join(f"{type(m).__name__}:{m.content}" for m in synthesis_messages[1:])
+        cache_key = (str(model_id), history_sig)
+        if cache_key in self._answer_cache:
+            yield self._answer_cache[cache_key]
+            return
+
+        collected: List[str] = []
+        llm_cls_name = type(self.llm).__name__
+        if llm_cls_name == "ChatOllama":
+            ollama_model = getattr(self.llm, "model", os.getenv("OLLAMA_MODEL", "qwen2.5:3b"))
+            ollama_url = getattr(self.llm, "base_url", os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"))
+            for chunk in _stream_ollama_direct(synthesis_messages, model=ollama_model, base_url=ollama_url):
+                collected.append(chunk)
+                yield chunk
+        elif hasattr(self.llm, "stream"):
             for chunk in self.llm.stream(synthesis_messages):
                 text = getattr(chunk, "content", "")
                 if text:
+                    collected.append(text)
                     yield text
         else:
-            yield self.llm.invoke(synthesis_messages).content
+            text = str(self.llm.invoke(synthesis_messages).content)
+            collected.append(text)
+            yield text
+
+        full_answer = "".join(collected).strip()
+        if full_answer:
+            if len(self._answer_cache) >= 32:
+                self._answer_cache.pop(next(iter(self._answer_cache)))
+            self._answer_cache[cache_key] = full_answer
 

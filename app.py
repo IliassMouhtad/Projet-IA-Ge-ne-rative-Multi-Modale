@@ -184,9 +184,11 @@ st.markdown("""
 
 @st.cache_resource
 def get_cached_agent(provider_name: str):
-    """Lazy-load and cache the compiled LangGraph agent and CLIP retriever in memory."""
-    from src.agent import MultimodalRAGAgent
+    """Lazy-load and cache the compiled LangGraph agent, CLIP retriever, and warm up Ollama."""
+    from src.agent import MultimodalRAGAgent, warmup_ollama_async
     from src.tools import get_retriever
+    if provider_name in ("ollama", "auto"):
+        warmup_ollama_async()
     get_retriever()
     return MultimodalRAGAgent(provider=provider_name)
 
@@ -328,111 +330,176 @@ tab_chat, tab_mcp, tab_gallery, tab_retriever = st.tabs([
 
 
 # ------------------------------------------------------------------------------
-# ONGLET 1 : Chat Agentique (ReAct avec LangGraph)
+# ONGLET 1 : Chat Agentique (ReAct avec LangGraph + Mémoire Conversationnelle)
 # ------------------------------------------------------------------------------
 with tab_chat:
-    st.markdown("### Posez votre question à l'Agent IA")
+    from langchain_core.messages import AIMessage, ToolMessage
 
-    def _set_example(question: str):
-        st.session_state["user_query_text"] = question
+    if "chat_messages" not in st.session_state:
+        st.session_state["chat_messages"] = []
+    if "pending_chat_query" not in st.session_state:
+        st.session_state["pending_chat_query"] = None
 
-    st.markdown('<div class="chip-hint">Exemples rapides (cliquez pour pré-remplir) :</div>', unsafe_allow_html=True)
-    _ex_cols = st.columns(3)
-    _examples = [
-        ("📐 Formule d'attention", "Quelle est la formule de l'attention Scaled Dot-Product ?"),
-        ("🏗️ Architecture (Fig. 1)", "Describe the Transformer encoder and decoder architecture in Figure 1."),
-        ("📊 Scores BLEU", "Quels sont les scores BLEU présentés dans les tableaux ?"),
-    ]
-    for _col, (_label, _q) in zip(_ex_cols, _examples):
-        with _col:
-            st.button(_label, key=f"ex_{_label}", on_click=_set_example, args=(_q,), width="stretch")
+    def _queue_example(question: str):
+        st.session_state["pending_chat_query"] = question
 
-    col_q1, col_q2 = st.columns([3, 1])
+    def _clear_chat():
+        st.session_state["chat_messages"] = []
+        st.session_state["pending_chat_query"] = None
 
-    with col_q1:
-        user_query_text = st.text_input(
-            "Votre question textuelle :",
-            placeholder="Ex : Quelle est la formule de l'attention Scaled Dot-Product ?",
-            key="user_query_text",
-        )
+    def _render_turn_artifacts(msg_data: dict):
+        traj = msg_data.get("trajectory") or []
+        imgs = msg_data.get("retrieved_items") or []
+        if traj:
+            with st.expander("🧠 Voir la trajectoire de raisonnement ReAct (LangGraph)", expanded=False):
+                for step_i, m in enumerate(traj, start=1):
+                    if isinstance(m, AIMessage) and m.tool_calls:
+                        st.markdown(f"**Étape {step_i} — 💭 RAISONNEMENT & DÉCISION (MIND) :**")
+                        st.info(m.content)
+                        for tc in m.tool_calls:
+                            st.code(f"Appel d'outil : {tc['name']}\nArguments : {tc['args']}", language="python")
+                    elif isinstance(m, ToolMessage):
+                        st.markdown(f"**Étape {step_i} — 🔍 OBSERVATION DU CORPS (BODY / Vector Store) :**")
+                        st.text_area(
+                            "Contenu retourné :",
+                            m.content,
+                            height=160,
+                            disabled=True,
+                            key=f"obs_{msg_data.get('id', step_i)}_{step_i}",
+                        )
+        image_items = [it for it in imgs if it.get("type") == "image"]
+        if image_items:
+            st.markdown("#### 🖼️ Figures et Diagrammes associés :")
+            cols = st.columns(min(len(image_items), 3))
+            for idx, img_item in enumerate(image_items):
+                p = img_item.get("image_path")
+                if p and Path(p).exists():
+                    with cols[idx % 3]:
+                        st.image(
+                            Image.open(p),
+                            caption=f"Page {img_item.get('page')} — {img_item.get('caption')}\n(Score: {img_item.get('score'):.4f})",
+                            width="stretch",
+                        )
 
-    with col_q2:
+    col_hdr1, col_hdr2 = st.columns([4, 1])
+    with col_hdr1:
+        n_turns = sum(1 for m in st.session_state["chat_messages"] if m["role"] == "user")
+        st.markdown(f"### 💬 Conversation avec l'Agent IA" + (f" · `{n_turns}` tour(s)" if n_turns else ""))
+    with col_hdr2:
+        st.button("🗑️ Nouveau chat", on_click=_clear_chat, width="stretch")
+
+    if not st.session_state["chat_messages"]:
+        st.markdown('<div class="chip-hint">Exemples rapides (cliquez pour envoyer) :</div>', unsafe_allow_html=True)
+        _ex_cols = st.columns(3)
+        _examples = [
+            ("📐 Formule d'attention", "Quelle est la formule de l'attention Scaled Dot-Product ?"),
+            ("🏗️ Architecture (Fig. 1)", "Describe the Transformer encoder and decoder architecture in Figure 1."),
+            ("📊 Scores BLEU", "Quels sont les scores BLEU présentés dans les tableaux ?"),
+        ]
+        for _col, (_label, _q) in zip(_ex_cols, _examples):
+            with _col:
+                st.button(_label, key=f"ex_{_label}", on_click=_queue_example, args=(_q,), width="stretch")
+
+    # Optional image query attachment
+    with st.expander("📎 Joindre une image (recherche visuelle CLIP)", expanded=False):
         query_image_file = st.file_uploader(
-            "Ou uploadez une image :",
+            "Sélectionnez un diagramme ou une figure :",
             type=["png", "jpg", "jpeg"],
             key="query_image_file",
             help="Fournissez un diagramme ou une figure pour une recherche par similarité visuelle CLIP.",
         )
-
-    btn_submit = st.button("Envoyer à l'Agent IA", type="primary")
-
-    if btn_submit:
-        query_to_run = None
-        img_temp_path = None
-
-        if query_image_file is not None:
+        if query_image_file is not None and st.button("🖼️ Rechercher à partir de cette image", type="primary"):
             temp_img_dir = Path("temp_queries")
             temp_img_dir.mkdir(exist_ok=True)
             img_temp_path = temp_img_dir / query_image_file.name
             with open(img_temp_path, "wb") as f:
                 f.write(query_image_file.getbuffer())
-            query_to_run = str(img_temp_path)
-            st.image(Image.open(img_temp_path), caption="Image fournie en requête", width=250)
-        elif user_query_text.strip():
-            query_to_run = user_query_text.strip()
+            st.session_state["pending_chat_query"] = str(img_temp_path)
 
-        if not query_to_run:
-            st.warning("Veuillez saisir une question textuelle ou sélectionner une image.")
-        else:
+    # Display full conversation history
+    for msg in st.session_state["chat_messages"]:
+        with st.chat_message(msg["role"], avatar="🧑‍💻" if msg["role"] == "user" else "🤖"):
+            if msg.get("image_path") and Path(msg["image_path"]).exists():
+                st.image(Image.open(msg["image_path"]), caption="Image fournie", width=240)
+            st.markdown(msg["content"])
+            if msg["role"] == "assistant":
+                _render_turn_artifacts(msg)
+
+    # Chat input bar (Enter to send)
+    typed_prompt = st.chat_input("Posez une question ou poursuivez la conversation...")
+    query_to_run = typed_prompt.strip() if typed_prompt and typed_prompt.strip() else st.session_state.pop("pending_chat_query", None)
+
+    if query_to_run:
+        is_image_query = Path(query_to_run).exists() and Path(query_to_run).suffix.lower() in {".png", ".jpg", ".jpeg"}
+        msg_idx = len(st.session_state["chat_messages"])
+
+        # Snapshot of previous turns (sent to the agent as conversational memory)
+        prior_history = [
+            {"role": m["role"], "content": m["content"]}
+            for m in st.session_state["chat_messages"]
+        ]
+
+        user_entry = {
+            "id": f"u_{msg_idx}",
+            "role": "user",
+            "content": "Image envoyée pour recherche visuelle." if is_image_query else query_to_run,
+            "image_path": query_to_run if is_image_query else None,
+        }
+        st.session_state["chat_messages"].append(user_entry)
+
+        with st.chat_message("user", avatar="🧑‍💻"):
+            if is_image_query:
+                st.image(Image.open(query_to_run), caption="Image fournie", width=240)
+            st.markdown(user_entry["content"])
+
+        with st.chat_message("assistant", avatar="🤖"):
             try:
-                from langchain_core.messages import AIMessage, ToolMessage
-
                 with st.spinner("Recherche vectorielle multimodale CLIP..."):
                     agent = get_cached_agent(llm_choice)
                     agent._ensure_live_llm()
-                    step_data = agent.retrieve_step(query_to_run, top_k=top_k_val)
+                    step_data = agent.retrieve_step(
+                        query_to_run,
+                        top_k=top_k_val,
+                        chat_history=prior_history,
+                    )
 
                 trajectory = step_data.get("trajectory", [])
                 retrieved_items = step_data.get("retrieved_items", [])
 
                 if step_data.get("is_greeting"):
-                    st.markdown("### ✨ Réponse de l'Agent IA")
-                    st.markdown(step_data["direct_answer"])
+                    full_response = step_data["direct_answer"]
+                    st.markdown(full_response)
+                    st.session_state["chat_messages"].append({
+                        "id": f"a_{msg_idx}",
+                        "role": "assistant",
+                        "content": full_response,
+                        "trajectory": [],
+                        "retrieved_items": [],
+                    })
                 else:
-                    # 1. Trajectoire ReAct (Thought -> Action -> Observation)
-                    with st.expander("🧠 Voir la trajectoire de raisonnement ReAct (LangGraph)", expanded=True):
-                        for step_i, msg in enumerate(trajectory, start=1):
-                            if isinstance(msg, AIMessage) and msg.tool_calls:
-                                st.markdown(f"**Étape {step_i} — 💭 RAISONNEMENT & DÉCISION (MIND) :**")
-                                st.info(msg.content)
-                                for tc in msg.tool_calls:
-                                    st.code(f"Appel d'outil : {tc['name']}\nArguments : {tc['args']}", language="python")
-                            elif isinstance(msg, ToolMessage):
-                                st.markdown(f"**Étape {step_i} — 🔍 OBSERVATION DU CORPS (BODY / Vector Store) :**")
-                                st.text_area("Contenu retourné :", msg.content, height=180, disabled=True)
-
-                    # 2. Affichage immédiat des images associées (sans attendre la fin du LLM)
-                    image_items = [it for it in retrieved_items if it.get("type") == "image"]
-                    if image_items:
-                        st.markdown("#### 🖼️ Figures et Diagrammes associés retrouvés :")
-                        cols = st.columns(min(len(image_items), 3))
-                        for idx, img_item in enumerate(image_items):
-                            col = cols[idx % 3]
-                            p = img_item.get("image_path")
-                            if p and Path(p).exists():
-                                with col:
-                                    st.image(
-                                        Image.open(p),
-                                        caption=f"Page {img_item.get('page')} — {img_item.get('caption')}\n(Score: {img_item.get('score'):.4f})",
-                                        width="stretch",
-                                    )
-
-                    # 3. Réponse Finale en streaming temps réel
-                    st.markdown('<div class="answer-title">✨ Réponse synthétisée de l\'Agent IA</div>', unsafe_allow_html=True)
-                    st.write_stream(agent.stream_synthesis(trajectory))
+                    full_response = st.write_stream(
+                        agent.stream_synthesis(trajectory, chat_history=prior_history)
+                    )
+                    assistant_entry = {
+                        "id": f"a_{msg_idx}",
+                        "role": "assistant",
+                        "content": str(full_response),
+                        "trajectory": trajectory,
+                        "retrieved_items": retrieved_items,
+                    }
+                    _render_turn_artifacts(assistant_entry)
+                    st.session_state["chat_messages"].append(assistant_entry)
 
             except Exception as e:
-                st.error(f"Une erreur est survenue lors de l'exécution de l'agent : {e}")
+                err_msg = f"Une erreur est survenue lors de l'exécution de l'agent : {e}"
+                st.error(err_msg)
+                st.session_state["chat_messages"].append({
+                    "id": f"a_{msg_idx}",
+                    "role": "assistant",
+                    "content": err_msg,
+                    "trajectory": [],
+                    "retrieved_items": [],
+                })
 
 
 # ------------------------------------------------------------------------------

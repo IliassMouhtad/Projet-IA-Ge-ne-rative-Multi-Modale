@@ -25,8 +25,11 @@ logger = logging.getLogger(__name__)
 class LocalSQLiteVectorStore:
     """
     Zero-Docker local vector store backed by SQLite + NumPy cosine similarity.
-    Stores 512-dim CLIP embeddings and node metadata on disk.
+    Stores 512-dim CLIP embeddings and node metadata on disk, with an in-memory
+    normalized matrix cache invalidated automatically on DB writes.
     """
+
+    _mem_cache: Dict[str, Dict[str, Any]] = {}
 
     def __init__(
         self,
@@ -35,7 +38,11 @@ class LocalSQLiteVectorStore:
     ):
         self.db_path = Path(db_path)
         self.table_name = f"data_{table_name}"
+        self._cache_key = f"{self.db_path.resolve()}::{self.table_name}"
         self._ensure_table()
+
+    def _invalidate_cache(self):
+        self._mem_cache.pop(self._cache_key, None)
 
     def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,6 +78,7 @@ class LocalSQLiteVectorStore:
                 (doc_hash,),
             )
             conn.commit()
+            self._invalidate_cache()
             return cur.rowcount
 
     def upsert_nodes(self, nodes: List[Any]) -> int:
@@ -92,16 +100,44 @@ class LocalSQLiteVectorStore:
                 rows,
             )
             conn.commit()
+        self._invalidate_cache()
         logger.info(f"Stored {len(rows)} multimodal nodes into local SQLite table '{self.table_name}' ({self.db_path}).")
         return len(rows)
 
-    def query_by_embedding(self, query_embedding: List[float], top_k: int) -> List[Dict[str, Any]]:
+    def _load_cached_matrix(self):
+        mtime = self.db_path.stat().st_mtime if self.db_path.exists() else 0.0
+        cached = self._mem_cache.get(self._cache_key)
+        if cached and cached["mtime"] == mtime:
+            return cached["items"], cached["norm_matrix"]
+
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT id, text, metadata_, embedding FROM {self.table_name}"
             ).fetchall()
 
         if not rows:
+            return [], None
+
+        matrix = np.vstack([np.frombuffer(r[3], dtype=np.float32) for r in rows])
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        norm_matrix = matrix / norms
+
+        items = []
+        for node_id, text, meta_raw, _ in rows:
+            meta = json.loads(meta_raw) if meta_raw else {}
+            items.append((node_id, text or "", meta))
+
+        self._mem_cache[self._cache_key] = {
+            "mtime": mtime,
+            "items": items,
+            "norm_matrix": norm_matrix,
+        }
+        return items, norm_matrix
+
+    def query_by_embedding(self, query_embedding: List[float], top_k: int) -> List[Dict[str, Any]]:
+        items, norm_matrix = self._load_cached_matrix()
+        if not items or norm_matrix is None:
             return []
 
         q_vec = np.asarray(query_embedding, dtype=np.float32)
@@ -110,16 +146,11 @@ class LocalSQLiteVectorStore:
             return []
         q_vec = q_vec / q_norm
 
-        matrix = np.vstack([np.frombuffer(r[3], dtype=np.float32) for r in rows])
-        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-        norms[norms == 0] = 1.0
-        scores = (matrix / norms) @ q_vec
-
+        scores = norm_matrix @ q_vec
         top_indices = np.argsort(scores)[::-1][:top_k]
         results: List[Dict[str, Any]] = []
         for idx in top_indices:
-            node_id, text, meta_raw, _ = rows[int(idx)]
-            meta = json.loads(meta_raw) if meta_raw else {}
+            node_id, text, meta = items[int(idx)]
             results.append({
                 "node_id": node_id,
                 "score": float(scores[int(idx)]),
@@ -127,7 +158,7 @@ class LocalSQLiteVectorStore:
                 "page": meta.get("page"),
                 "doc_name": meta.get("doc_name"),
                 "metadata": meta,
-                "text": text or "",
+                "text": text,
                 "image_path": meta.get("image_path"),
                 "caption": meta.get("caption"),
             })

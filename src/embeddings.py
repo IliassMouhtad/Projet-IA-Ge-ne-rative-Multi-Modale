@@ -38,18 +38,20 @@ class MultimodalCLIPEmbeddings:
         return cls._instance
 
     def embed_text(self, text: str) -> List[float]:
-        """Generate normalized L2 embedding for text."""
-        emb = self.model.encode(text, normalize_embeddings=True, show_progress_bar=False)
+        """Generate normalized L2 embedding for text (inference_mode avoids autograd memory overhead)."""
+        with torch.inference_mode():
+            emb = self.model.encode(text, normalize_embeddings=True, show_progress_bar=False)
         return emb.tolist()
 
     def embed_texts(self, texts: List[str], batch_size: int = 32) -> List[List[float]]:
         """Generate normalized L2 embeddings for a list of texts."""
-        embs = self.model.encode(
-            texts,
-            batch_size=batch_size,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
+        with torch.inference_mode():
+            embs = self.model.encode(
+                texts,
+                batch_size=batch_size,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
         return embs.tolist()
 
     def embed_image(self, image_input: Union[str, Path, Image.Image]) -> List[float]:
@@ -59,7 +61,8 @@ class MultimodalCLIPEmbeddings:
         else:
             img = image_input.convert("RGB")
 
-        emb = self.model.encode(img, normalize_embeddings=True, show_progress_bar=False)
+        with torch.inference_mode():
+            emb = self.model.encode(img, normalize_embeddings=True, show_progress_bar=False)
         return emb.tolist()
 
     def embed_images(
