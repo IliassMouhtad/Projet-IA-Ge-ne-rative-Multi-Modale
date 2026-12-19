@@ -28,30 +28,156 @@ from src.config import (
     get_active_vector_backend,
 )
 
-# Custom responsive CSS styling (Dark Mode & Light Mode compatible)
+# Modern UI styling (glassmorphism cards, gradient hero, pill tabs, refined sidebar)
 st.markdown("""
 <style>
-    .main-title {
-        font-size: 2.2rem;
-        font-weight: 700;
-        color: #3B82F6;
-        margin-bottom: 0.2rem;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    html, body, [class*="css"], .stMarkdown, .stTextInput, .stButton, .stSelectbox {
+        font-family: 'Inter', 'Segoe UI', sans-serif !important;
     }
-    .sub-title {
-        font-size: 1.05rem;
-        opacity: 0.85;
-        margin-bottom: 1.5rem;
+
+    /* Page background & spacing */
+    .stApp {
+        background:
+            radial-gradient(1100px 500px at 85% -10%, rgba(99,102,241,0.18), transparent 60%),
+            radial-gradient(900px 480px at -10% 10%, rgba(14,165,233,0.14), transparent 55%),
+            #0B1020;
     }
-    .stAlert {
-        border-radius: 8px;
+    .block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1250px; }
+    header[data-testid="stHeader"] { background: transparent; }
+
+    /* Hero header */
+    .hero {
+        position: relative;
+        padding: 28px 32px;
+        border-radius: 20px;
+        margin-bottom: 1.4rem;
+        background: linear-gradient(135deg, rgba(99,102,241,0.30), rgba(14,165,233,0.18) 55%, rgba(16,185,129,0.14));
+        border: 1px solid rgba(148,163,184,0.22);
+        box-shadow: 0 18px 50px rgba(2,6,23,0.45);
+        overflow: hidden;
     }
-    .step-card {
-        border-radius: 8px;
-        padding: 12px;
-        margin-bottom: 10px;
-        border-left: 4px solid #3B82F6;
-        background-color: rgba(59, 130, 246, 0.08);
+    .hero::after {
+        content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px;
+        background: radial-gradient(circle, rgba(129,140,248,0.45), transparent 65%);
+        filter: blur(6px);
     }
+    .hero-title {
+        font-size: 2.15rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 6px 0;
+        background: linear-gradient(90deg, #E0E7FF, #93C5FD 45%, #6EE7B7);
+        -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero-sub { font-size: 1.0rem; color: #B6C0DA; margin-bottom: 14px; max-width: 820px; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; position: relative; z-index: 1; }
+    .badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 0.78rem; font-weight: 600; padding: 5px 12px; border-radius: 999px;
+        color: #DDE5FF; background: rgba(15,23,42,0.55);
+        border: 1px solid rgba(148,163,184,0.30);
+        backdrop-filter: blur(6px);
+    }
+    .badge.ok  { color: #A7F3D0; border-color: rgba(16,185,129,0.55); background: rgba(16,185,129,0.12); }
+    .badge.warn{ color: #FDE68A; border-color: rgba(245,158,11,0.55); background: rgba(245,158,11,0.12); }
+
+    /* Tabs as pills */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 6px; padding: 6px; border-radius: 14px;
+        background: rgba(19,26,48,0.75); border: 1px solid rgba(148,163,184,0.15);
+    }
+    .stTabs [data-baseweb="tab"] {
+        height: 42px; padding: 0 18px; border-radius: 10px; font-weight: 600; color: #9AA7C7;
+        background: transparent;
+    }
+    .stTabs [aria-selected="true"] {
+        color: #fff !important;
+        background: linear-gradient(135deg, #6366F1, #3B82F6) !important;
+        box-shadow: 0 6px 18px rgba(99,102,241,0.40);
+    }
+    .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+
+    /* Section headings */
+    h3 { font-weight: 700 !important; letter-spacing: -0.01em; }
+
+    /* Buttons */
+    .stButton > button {
+        border-radius: 12px; font-weight: 600; padding: 0.55rem 1.1rem;
+        border: 1px solid rgba(148,163,184,0.28);
+        background: rgba(30,41,75,0.6); color: #E5E9F5;
+        transition: all .18s ease;
+    }
+    .stButton > button:hover {
+        transform: translateY(-1px); border-color: #818CF8; color: #fff;
+        box-shadow: 0 8px 22px rgba(99,102,241,0.28);
+    }
+    .stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #6366F1, #3B82F6);
+        border: none; color: #fff;
+        box-shadow: 0 8px 22px rgba(99,102,241,0.38);
+    }
+    .stButton > button[kind="primary"]:hover { filter: brightness(1.1); }
+
+    /* Inputs */
+    .stTextInput input, .stTextArea textarea, div[data-baseweb="select"] > div {
+        border-radius: 12px !important;
+        background: rgba(15,23,42,0.75) !important;
+        border: 1px solid rgba(148,163,184,0.25) !important;
+    }
+    .stTextInput input:focus, .stTextArea textarea:focus {
+        border-color: #818CF8 !important; box-shadow: 0 0 0 3px rgba(99,102,241,0.25) !important;
+    }
+    [data-testid="stFileUploader"] section {
+        border-radius: 14px; background: rgba(15,23,42,0.6); border: 1.5px dashed rgba(129,140,248,0.45);
+    }
+
+    /* Alerts, expanders, dataframes, images */
+    .stAlert { border-radius: 14px; border: 1px solid rgba(148,163,184,0.18); }
+    [data-testid="stExpander"] {
+        border-radius: 14px; border: 1px solid rgba(148,163,184,0.20);
+        background: rgba(19,26,48,0.65);
+    }
+    [data-testid="stExpander"] summary { font-weight: 600; }
+    [data-testid="stImage"] img { border-radius: 14px; border: 1px solid rgba(148,163,184,0.22); }
+    [data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
+
+    /* Sidebar */
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #111830 0%, #0D1226 100%);
+        border-right: 1px solid rgba(148,163,184,0.15);
+    }
+    [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 { color: #C7D2FE; }
+    .brand {
+        display: flex; align-items: center; gap: 12px; padding: 6px 2px 14px 2px;
+    }
+    .brand-logo {
+        width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 1.5rem;
+        background: linear-gradient(135deg, #6366F1, #0EA5E9);
+        box-shadow: 0 8px 20px rgba(99,102,241,0.45);
+    }
+    .brand-name { font-weight: 800; font-size: 1.05rem; color: #E0E7FF; line-height: 1.1; }
+    .brand-tag { font-size: 0.74rem; color: #8FA0C8; }
+    .side-label {
+        font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+        color: #7C8BB3; margin: 6px 0 4px 0;
+    }
+    .arch-card {
+        border-radius: 14px; padding: 12px 14px; font-size: 0.82rem; line-height: 1.7;
+        background: rgba(30,41,75,0.45); border: 1px solid rgba(148,163,184,0.18); color: #C3CDE6;
+    }
+    .arch-card b { color: #E0E7FF; }
+    .arch-card code { color: #A5B4FC; background: rgba(99,102,241,0.14); border-radius: 6px; padding: 1px 6px; }
+
+    /* Cards used in tabs */
+    .card {
+        border-radius: 16px; padding: 16px 18px; margin: 6px 0 14px 0;
+        background: rgba(19,26,48,0.75); border: 1px solid rgba(148,163,184,0.18);
+        box-shadow: 0 10px 30px rgba(2,6,23,0.30);
+    }
+    .answer-title { font-size: 1.15rem; font-weight: 700; margin: 8px 0; color: #C7D2FE; }
+    .chip-hint { font-size: 0.8rem; color: #8FA0C8; margin: 2px 0 6px 0; }
+
+    /* Hide default footer */
+    footer { visibility: hidden; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -83,10 +209,14 @@ def get_cached_mcp_runner():
 # SIDEBAR : Gestion Documentaire & Configuration
 # ==============================================================================
 with st.sidebar:
-    st.image("https://img.icons8.com/clouds/200/artificial-intelligence.png", width=90)
-    st.title("⚙️ Configuration")
+    st.markdown(
+        '<div class="brand"><div class="brand-logo">🤖</div>'
+        '<div><div class="brand-name">RAG Multimodal</div>'
+        '<div class="brand-tag">Agentique · 100 % local</div></div></div>',
+        unsafe_allow_html=True,
+    )
 
-    st.subheader("1. Document PDF")
+    st.markdown('<div class="side-label">1 · Document PDF</div>', unsafe_allow_html=True)
     doc_source = st.radio(
         "Source documentaire :",
         ["Document par défaut (Attention Is All You Need)", "Uploader un nouveau PDF"],
@@ -128,7 +258,7 @@ with st.sidebar:
 
     st.divider()
 
-    st.subheader("2. Modèle d'Orchestration (MIND)")
+    st.markdown('<div class="side-label">2 · Modèle d\'orchestration (MIND)</div>', unsafe_allow_html=True)
     llm_choice = st.selectbox(
         "Moteur LLM :",
         ["ollama", "auto", "local", "groq", "openai"],
@@ -138,34 +268,54 @@ with st.sidebar:
     # Status check for Ollama / Qwen (instant, no torch needed)
     ollama_models = get_available_ollama_models()
     if ollama_models:
-        st.success(f"🟢 Ollama Local actif : `{ollama_models[0]}`")
+        st.success(f"🟢 Ollama actif : `{ollama_models[0]}`")
     else:
-        st.info("ℹ️ Ollama : Aucun modèle local prêt ou Ollama éteint.")
+        st.warning("🟠 Ollama éteint ou aucun modèle installé.")
 
     top_k_val = st.slider("Nombre de résultats (top_k) :", min_value=1, max_value=8, value=2)
 
     st.divider()
-    st.subheader("3. Architecture Active")
+    st.markdown('<div class="side-label">3 · Architecture active</div>', unsafe_allow_html=True)
     backend_label = (
         "SQLite + NumPy (Local, sans Docker)"
         if get_active_vector_backend() == "local"
         else "PostgreSQL + PGVector"
     )
-    st.markdown(f"""
-    - **Embeddings :** `{EMBEDDING_MODEL_NAME}` (CLIP {EMBEDDING_DIM}d)
-    - **Base Vectorielle :** `{backend_label}`
-    - **Table :** `{PG_TABLE_NAME}`
-    - **Orchestrateur :** `LangChain / LangGraph` (ReAct)
-    """)
+    st.markdown(
+        f'<div class="arch-card">'
+        f'<b>Embeddings</b> · <code>{EMBEDDING_MODEL_NAME}</code> ({EMBEDDING_DIM}d)<br>'
+        f'<b>Vecteurs</b> · <code>{backend_label}</code><br>'
+        f'<b>Table</b> · <code>{PG_TABLE_NAME}</code><br>'
+        f'<b>Orchestrateur</b> · <code>LangGraph ReAct</code><br>'
+        f'<b>Outils</b> · <code>MCP</code>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
 
 # ==============================================================================
 # MAIN PAGE : Titre et Onglets
 # ==============================================================================
-st.markdown('<div class="main-title">🤖 RAG Multimodal & Agentique</div>', unsafe_allow_html=True)
+_llm_badge = (
+    f'<span class="badge ok">● Ollama · {ollama_models[0]}</span>'
+    if ollama_models
+    else '<span class="badge warn">● Ollama hors ligne</span>'
+)
 st.markdown(
-    '<div class="sub-title">Interrogation autonome de textes, tableaux et figures architecturales '
-    'via CLIP ViT-B-32, PGVector & Agent LangGraph</div>',
+    f'''
+    <div class="hero">
+        <div class="hero-title">RAG Multimodal &amp; Agentique</div>
+        <div class="hero-sub">Interrogez textes, tableaux et figures d'un document technique grâce à
+        l'espace latent CLIP, un agent LangGraph et des outils MCP avec validation humaine.</div>
+        <div class="badge-row">
+            {_llm_badge}
+            <span class="badge">🧠 CLIP ViT-B-32</span>
+            <span class="badge">🗄️ {backend_label}</span>
+            <span class="badge">🔗 LangGraph ReAct</span>
+            <span class="badge">🛡️ MCP · RBAC · HITL</span>
+        </div>
+    </div>
+    ''',
     unsafe_allow_html=True,
 )
 
@@ -182,6 +332,20 @@ tab_chat, tab_mcp, tab_gallery, tab_retriever = st.tabs([
 # ------------------------------------------------------------------------------
 with tab_chat:
     st.markdown("### Posez votre question à l'Agent IA")
+
+    def _set_example(question: str):
+        st.session_state["user_query_text"] = question
+
+    st.markdown('<div class="chip-hint">Exemples rapides (cliquez pour pré-remplir) :</div>', unsafe_allow_html=True)
+    _ex_cols = st.columns(3)
+    _examples = [
+        ("📐 Formule d'attention", "Quelle est la formule de l'attention Scaled Dot-Product ?"),
+        ("🏗️ Architecture (Fig. 1)", "Describe the Transformer encoder and decoder architecture in Figure 1."),
+        ("📊 Scores BLEU", "Quels sont les scores BLEU présentés dans les tableaux ?"),
+    ]
+    for _col, (_label, _q) in zip(_ex_cols, _examples):
+        with _col:
+            st.button(_label, key=f"ex_{_label}", on_click=_set_example, args=(_q,), width="stretch")
 
     col_q1, col_q2 = st.columns([3, 1])
 
@@ -225,6 +389,7 @@ with tab_chat:
 
                 with st.spinner("Recherche vectorielle multimodale CLIP..."):
                     agent = get_cached_agent(llm_choice)
+                    agent._ensure_live_llm()
                     step_data = agent.retrieve_step(query_to_run, top_k=top_k_val)
 
                 trajectory = step_data.get("trajectory", [])
@@ -263,7 +428,7 @@ with tab_chat:
                                     )
 
                     # 3. Réponse Finale en streaming temps réel
-                    st.markdown("### ✨ Réponse Synthétisée de l'Agent IA")
+                    st.markdown('<div class="answer-title">✨ Réponse synthétisée de l\'Agent IA</div>', unsafe_allow_html=True)
                     st.write_stream(agent.stream_synthesis(trajectory))
 
             except Exception as e:
