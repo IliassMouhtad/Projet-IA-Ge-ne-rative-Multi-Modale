@@ -1,6 +1,7 @@
+import re
 import sys
 import logging
-from typing import List, Dict, Any, Union, Optional
+from typing import List, Dict, Any, Union, Optional, Set
 from pathlib import Path
 from PIL import Image
 import psycopg2
@@ -25,6 +26,85 @@ from src.embeddings import get_clip_manager
 from src.storage import get_local_vector_store
 
 logger = logging.getLogger(__name__)
+
+# Bilingual FR -> EN technical expansion to bridge French queries with English PDFs in CLIP
+_FR_EN_EXPANSIONS: Dict[str, List[str]] = {
+    "formule": ["formula", "equation", "softmax", "sqrt", "dk", "scaled", "dot-product", "attention(q"],
+    "fomule": ["formula", "equation", "softmax", "sqrt", "dk", "scaled", "dot-product", "attention(q"],
+    "equation": ["formula", "softmax", "sqrt", "dk", "attention(q"],
+    "attention": ["attention", "scaled", "dot-product", "softmax", "queries", "keys", "values"],
+    "echelle": ["scaled", "scaling", "sqrt", "dk"],
+    "facteur": ["scaling", "factor", "sqrt", "dk"],
+    "architecture": ["architecture", "encoder", "decoder", "figure", "stack", "layers", "sub-layers"],
+    "encodeur": ["encoder", "stack", "layers", "sub-layers", "residual"],
+    "decodeur": ["decoder", "stack", "layers", "masked", "sub-layers"],
+    "tableau": ["table", "bleu", "flops", "cost", "results"],
+    "tableaux": ["table", "bleu", "flops", "cost", "results"],
+    "resultat": ["results", "bleu", "table", "score"],
+    "resultats": ["results", "bleu", "table", "score"],
+    "entrainement": ["training", "cost", "flops", "gpus", "adam", "optimizer"],
+    "cout": ["cost", "flops", "training"],
+    "couts": ["cost", "flops", "training"],
+    "positionnel": ["positional", "encoding", "sin", "cos"],
+    "encodage": ["encoding", "positional", "sin", "cos"],
+    "tete": ["head", "multi-head", "concat"],
+    "tetes": ["heads", "multi-head", "concat"],
+    "figure": ["figure", "diagram", "architecture"],
+}
+
+_STOPWORDS: Set[str] = {
+    "quelle", "quel", "quels", "quelles", "est", "sont", "les", "des", "une", "pour",
+    "dans", "avec", "sur", "par", "que", "qui", "quoi", "comment", "plus", "moins",
+    "what", "which", "how", "the", "and", "for", "with", "from", "that", "this", "are",
+}
+
+
+def _normalize_tokens(text: str) -> Set[str]:
+    lowered = text.lower()
+    for src, dst in [("é", "e"), ("è", "e"), ("ê", "e"), ("à", "a"), ("ù", "u"), ("ô", "o"), ("î", "i"), ("ç", "c")]:
+        lowered = lowered.replace(src, dst)
+    raw = re.findall(r"[a-z0-9_]+", lowered)
+    return {t for t in raw if len(t) >= 2 and t not in _STOPWORDS}
+
+
+def _hybrid_rerank_text_results(query_str: str, candidates: List[Dict[str, Any]], top_k: int) -> List[Dict[str, Any]]:
+    """Combine CLIP cosine similarity with bilingual lexical matching so French/typo queries hit exact formulas & tables."""
+    if not candidates:
+        return []
+
+    base_tokens = _normalize_tokens(query_str)
+    expanded_tokens = set(base_tokens)
+    for tok in base_tokens:
+        if tok in _FR_EN_EXPANSIONS:
+            expanded_tokens.update(_FR_EN_EXPANSIONS[tok])
+
+    if not expanded_tokens:
+        return candidates[:top_k]
+
+    scored: List[Dict[str, Any]] = []
+    for item in candidates:
+        clip_score = float(item.get("score", 0.0))
+        haystack = f"{item.get('text', '')} {item.get('caption') or ''}".lower()
+        doc_tokens = _normalize_tokens(haystack)
+
+        hits = sum(1 for kw in expanded_tokens if kw in doc_tokens or kw in haystack)
+        lexical_score = min(hits / max(len(expanded_tokens), 1), 1.0)
+
+        formula_bonus = 0.0
+        if any(k in base_tokens for k in ("formule", "fomule", "equation", "formula")) and (
+            "softmax" in haystack and ("dk" in haystack or "√" in haystack)
+        ):
+            formula_bonus = 0.25
+
+        combined = 0.65 * clip_score + 0.35 * lexical_score + formula_bonus
+        enriched = dict(item)
+        enriched["clip_score"] = clip_score
+        enriched["score"] = min(combined, 1.0)
+        scored.append(enriched)
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    return scored[:top_k]
+
 
 class MultimodalRetriever:
     """
@@ -99,11 +179,13 @@ class MultimodalRetriever:
         return results
 
     def retrieve_by_text(self, query_str: str, top_k: Optional[int] = None) -> List[Dict[str, Any]]:
-        """Retrieve top-k multimodal results using a text query."""
+        """Retrieve top-k multimodal results using hybrid CLIP + bilingual lexical reranking."""
         k = top_k or self.similarity_top_k
         logger.info(f"Retrieving with text query: '{query_str}' (top_k={k})")
         text_emb = self.clip_manager.embed_text(query_str)
-        return self._query_pgvector_by_embedding(text_emb, top_k=k)
+        pool_k = max(k * 10, 50)
+        candidates = self._query_pgvector_by_embedding(text_emb, top_k=pool_k)
+        return _hybrid_rerank_text_results(query_str, candidates, top_k=k)
 
     def retrieve_by_image(
         self, image_input: Union[str, Path, Image.Image], top_k: Optional[int] = None

@@ -58,8 +58,8 @@ def get_llm(provider: Optional[str] = None):
                     model=chosen_model,
                     base_url=ollama_base_url,
                     temperature=0.2,
-                    num_predict=130,
-                    num_ctx=1536,
+                    num_predict=200,
+                    num_ctx=2048,
                     num_thread=4,
                     keep_alive="30m",
                 )
@@ -347,11 +347,11 @@ class MultimodalRAGAgent:
                 if res_type == "IMAGE":
                     lines.append(f"  - Fichier Image : {res.get('image_path')}")
                     lines.append(f"  - Légende/Figure : {res.get('caption')}")
-                    lines.append(f"  - Description : {res.get('text', '')[:160]}...")
+                    lines.append(f"  - Description : {res.get('text', '')[:250]}...")
                 elif res_type == "TABLE":
-                    lines.append(f"  - Tableau Markdown :\n{res.get('text', '')[:300]}")
+                    lines.append(f"  - Tableau Markdown :\n{res.get('text', '')[:500]}")
                 else:
-                    lines.append(f"  - Extrait Textuel :\n{res.get('text', '')[:240]}...")
+                    lines.append(f"  - Extrait Textuel :\n{res.get('text', '')[:650]}...")
                 lines.append("-" * 40)
             obs_text = "\n".join(lines)
 
@@ -362,8 +362,17 @@ class MultimodalRAGAgent:
             "retrieved_items": retrieved_items,
         }
 
+    def _ensure_live_llm(self):
+        """If Ollama was offline at startup and fell back to LocalReActReasoner, automatically reconnect once Ollama is ready."""
+        if (self.provider in (None, "ollama", "auto")) and isinstance(self.llm, LocalReActReasoner):
+            refreshed = get_llm(provider=self.provider)
+            if not isinstance(refreshed, LocalReActReasoner):
+                logger.info("Ollama is now reachable — switched automatically from LocalReActReasoner to live LLM.")
+                self.llm = refreshed
+
     def stream_synthesis(self, trajectory: List[BaseMessage]):
         """Stream final answer tokens from the LLM (or yield directly for LocalReActReasoner)."""
+        self._ensure_live_llm()
         if isinstance(self.llm, LocalReActReasoner):
             yield self.llm.invoke(trajectory).content
             return
