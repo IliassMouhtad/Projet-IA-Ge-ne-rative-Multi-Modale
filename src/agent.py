@@ -21,10 +21,10 @@ SYSTEM_PROMPT = (
 )
 
 # Tuned Ollama CPU settings (keep consistent across warmup & inference to avoid model reloads)
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "1024"))
-OLLAMA_NUM_THREAD = int(os.getenv("OLLAMA_NUM_THREAD", str(max(os.cpu_count() or 4, 8))))
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "768"))
+OLLAMA_NUM_THREAD = int(os.getenv("OLLAMA_NUM_THREAD", "8"))
 OLLAMA_NUM_BATCH = int(os.getenv("OLLAMA_NUM_BATCH", "256"))
-OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "160"))
+OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "150"))
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "60m")
 
 _warmup_started = False
@@ -566,16 +566,17 @@ class MultimodalRAGAgent:
             for i, res in enumerate(retrieved_items, start=1):
                 res_type = res.get("type", "unknown").upper()
                 page = res.get("page", "?")
+                doc_name = res.get("doc_name") or "document"
                 score = f"{res.get('score', 0.0):.4f}"
-                lines.append(f"[Résultat #{i}] Type: {res_type} | Page: {page} | Score de similarité: {score}")
+                lines.append(f"[Résultat #{i}] Doc: {doc_name} | Type: {res_type} | Page: {page} | Score de similarité: {score}")
                 if res_type == "IMAGE":
                     lines.append(f"  - Fichier Image : {res.get('image_path')}")
                     lines.append(f"  - Légende/Figure : {res.get('caption')}")
-                    lines.append(f"  - Description : {_extract_focused_snippet(res.get('text', ''), query, 200)}")
+                    lines.append(f"  - Description : {_extract_focused_snippet(res.get('text', ''), query, 160)}")
                 elif res_type == "TABLE":
-                    lines.append(f"  - Tableau Markdown :\n{_extract_focused_snippet(res.get('text', ''), query, 450)}")
+                    lines.append(f"  - Tableau Markdown :\n{_extract_focused_snippet(res.get('text', ''), query, 340)}")
                 else:
-                    lines.append(f"  - Extrait Textuel :\n{_extract_focused_snippet(res.get('text', ''), query, 500)}")
+                    lines.append(f"  - Extrait Textuel :\n{_extract_focused_snippet(res.get('text', ''), query, 350)}")
                 lines.append("-" * 40)
             obs_text = "\n".join(lines)
 
