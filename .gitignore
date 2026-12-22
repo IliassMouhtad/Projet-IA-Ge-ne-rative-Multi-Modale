@@ -29,6 +29,11 @@ wheels/
 *.local
 *.db
 
+# Large model weights (>100MB GitHub limit)
+*.safetensors
+*.bin
+models/**/tokenizer.json
+
 # Temporary files & uploads
 temp_queries/
 uploaded_docs/

@@ -1,0 +1,428 @@
+[
+  {
+    "query_id": "EVAL-001",
+    "query": "Quelle est la fréquence recommandée pour l'analyse du lubrifiant et le contrôle des roulements d'une pompe ?",
+    "target_doc": "DOE_Pump_Maintenance_Tips.pdf",
+    "relevant_node_ids": [
+      "ce3583a5-8d11-4615-987a-3076f8977684",
+      "1851c5ef-05e2-4c71-853c-5f93f1f1f4e0"
+    ]
+  },
+  {
+    "query_id": "EVAL-002",
+    "query": "Quelles méthodes de maintenance prédictive sont conseillées pour surveiller une pompe ?",
+    "target_doc": "DOE_Pump_Maintenance_Tips.pdf",
+    "relevant_node_ids": [
+      "ce3583a5-8d11-4615-987a-3076f8977684",
+      "1d11858a-2ad9-4c05-a10b-93c5698661d8",
+      "1851c5ef-05e2-4c71-853c-5f93f1f1f4e0"
+    ]
+  },
+  {
+    "query_id": "EVAL-003",
+    "query": "Quels indicateurs révèlent une pompe surdimensionnée ou cavitante lors d'une inspection ?",
+    "target_doc": "DOE_Pump_System_Survey.pdf",
+    "relevant_node_ids": [
+      "b4f254e9-9e5b-45a5-8418-ecef32e374cf",
+      "1066aa13-1e12-4ec0-96c9-8bd588893381"
+    ]
+  },
+  {
+    "query_id": "EVAL-004",
+    "query": "Comment conduire un audit rapide d'un système de pompage en usine ?",
+    "target_doc": "DOE_Pump_System_Survey.pdf",
+    "relevant_node_ids": [
+      "b71f251f-d0da-4929-b7a9-5b2aa956e27b",
+      "b4f254e9-9e5b-45a5-8418-ecef32e374cf",
+      "1066aa13-1e12-4ec0-96c9-8bd588893381"
+    ]
+  },
+  {
+    "query_id": "EVAL-005",
+    "query": "Comment détecter et réduire les fuites dans un réseau d'air comprimé ?",
+    "target_doc": "DOE_Compressed_Air_Maintenance_Tips.pdf",
+    "relevant_node_ids": [
+      "f0ca17c3-a5a5-454f-a1e8-6c7d4f34b0aa",
+      "bb6ec240-4891-475e-9cbd-0d2ae1762c3e",
+      "9d60d48b-5e79-4dec-9be6-ca0d4c747985"
+    ]
+  },
+  {
+    "query_id": "EVAL-006",
+    "query": "Quelles étapes permettent d'optimiser la performance d'un système d'air comprimé ?",
+    "target_doc": "DOE_Compressed_Air_Maintenance_Tips.pdf",
+    "relevant_node_ids": [
+      "f0ca17c3-a5a5-454f-a1e8-6c7d4f34b0aa",
+      "bb6ec240-4891-475e-9cbd-0d2ae1762c3e",
+      "9d60d48b-5e79-4dec-9be6-ca0d4c747985"
+    ]
+  },
+  {
+    "query_id": "EVAL-007",
+    "query": "Quand faut-il contrôler le niveau d'huile et la vidange du compresseur à vis Berg ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "71ce876b-bb1c-4531-b565-d5bd0c637a2a",
+      "d68fd86e-a15c-4695-bb13-0c5af5a4ba42",
+      "137d1a23-249e-4ca6-9259-d010ebd87979"
+    ]
+  },
+  {
+    "query_id": "EVAL-008",
+    "query": "Quelles précautions de sécurité électrique et pression respecter avant d'ouvrir le compresseur ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "d68fd86e-a15c-4695-bb13-0c5af5a4ba42",
+      "4519fb8b-c82c-4cc3-ac30-9ad764cd5a08",
+      "137d1a23-249e-4ca6-9259-d010ebd87979"
+    ]
+  },
+  {
+    "query_id": "EVAL-009",
+    "query": "Comment inspecter et remplacer le filtre à air et le séparateur air/huile du compresseur ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "ee1c9602-e6fb-4634-812a-567a336afb52",
+      "3f049606-08b4-4136-b463-8aae14bcdb56",
+      "71ce876b-bb1c-4531-b565-d5bd0c637a2a"
+    ]
+  },
+  {
+    "query_id": "EVAL-010",
+    "query": "Que vérifier concernant la tension de la courroie (belt) du compresseur à vis ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "ee1c9602-e6fb-4634-812a-567a336afb52",
+      "3f049606-08b4-4136-b463-8aae14bcdb56",
+      "137d1a23-249e-4ca6-9259-d010ebd87979"
+    ]
+  },
+  {
+    "query_id": "EVAL-011",
+    "query": "Quelle est la formule mathématique de l'attention Scaled Dot-Product ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "588ddb8c-48da-4da5-94a6-5e579cb242bd",
+      "c951696e-8d13-45f5-aa67-e15afb00982b",
+      "24e7679f-9b7c-4b46-9f57-d8e94b5c0190"
+    ]
+  },
+  {
+    "query_id": "EVAL-012",
+    "query": "Comment fonctionne l'architecture Encodeur-Décodeur du Transformer dans la Figure 1 ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "fa2bd98b-3c5d-4028-bc7e-877ddfe1dc96",
+      "4f4b00e3-169d-4c84-9641-2175c652b478",
+      "e8ed31ee-3e4a-45eb-a8f8-4212b871b74d"
+    ]
+  },
+  {
+    "query_id": "EVAL-013",
+    "query": "Comment est définie l'attention Multi-Head et quelles sont ses matrices de projection ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "588ddb8c-48da-4da5-94a6-5e579cb242bd",
+      "4f4b00e3-169d-4c84-9641-2175c652b478",
+      "c951696e-8d13-45f5-aa67-e15afb00982b"
+    ]
+  },
+  {
+    "query_id": "EVAL-014",
+    "query": "Quels scores BLEU et coûts d'entraînement (FLOPs) obtient le Transformer dans la Table 2 ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "733507a1-2c8d-4301-9241-2e72b4f4792b",
+      "49529580-0156-48d9-b637-fdf0c4639d99",
+      "1671f50c-0b0d-4c84-ad60-13a59c2802db"
+    ]
+  },
+  {
+    "query_id": "EVAL-015",
+    "query": "Donnez les détails techniques officiels concernant Attention The manufacturer is not responsible for.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "2d412683-c333-4c9f-84cc-5db76760de02"
+    ]
+  },
+  {
+    "query_id": "EVAL-016",
+    "query": "Synthétisez les points clés de maintenance relatifs à : Table 1: Maximum path lengths, per-layer complexity",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "c7b0f924-ad61-4ca1-a8d8-87591b7d42d9"
+    ]
+  },
+  {
+    "query_id": "EVAL-017",
+    "query": "Un technicien cherche des informations précises sur Jakob proposed replacing RNNs with self-attention and : que dit la notice ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "588ddb8c-48da-4da5-94a6-5e579cb242bd"
+    ]
+  },
+  {
+    "query_id": "EVAL-018",
+    "query": "Which exact technical passage explains The re-start period should always be longer?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "d6e98f8f-2bcb-4ca7-b279-ed4da141f1b9"
+    ]
+  },
+  {
+    "query_id": "EVAL-019",
+    "query": "Pour une intervention terrain sur About DOE’s Industrial Technologies Program The Industrial, quelle référence documentaire consulter ?",
+    "target_doc": "DOE_Pump_System_Survey.pdf",
+    "relevant_node_ids": [
+      "597ee66b-2b19-43e0-b390-d4ac0c71ea0d"
+    ]
+  },
+  {
+    "query_id": "EVAL-020",
+    "query": "Donnez les détails techniques officiels concernant While single-head attention is 0.9 BLEU worse.",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "1671f50c-0b0d-4c84-ad60-13a59c2802db"
+    ]
+  },
+  {
+    "query_id": "EVAL-021",
+    "query": "Synthétisez les points clés de maintenance relatifs à : the following text are very important for",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "f933ca3b-2889-4016-bbef-86d00e4fa7e3"
+    ]
+  },
+  {
+    "query_id": "EVAL-022",
+    "query": "Un technicien cherche des informations précises sur Relieve the overpressure from the separator tank : que dit la notice ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "50d4fde0-e00a-4f6e-ba74-586ff44cb988"
+    ]
+  },
+  {
+    "query_id": "EVAL-023",
+    "query": "Which exact technical passage explains 3 GENERAL DESCRIPTION Contents of this Operation?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "ee1c9602-e6fb-4634-812a-567a336afb52"
+    ]
+  },
+  {
+    "query_id": "EVAL-024",
+    "query": "Pour une intervention terrain sur negligible corrosive or aggressive materials in very, quelle référence documentaire consulter ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "8d736dc2-4d83-4094-8ecd-36175f15b8d5"
+    ]
+  },
+  {
+    "query_id": "EVAL-025",
+    "query": "Donnez les détails techniques officiels concernant 40 AIRBORNE NOISE EMISSIONS Acoustic pressure level.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "dd52e8cc-8d85-4062-8659-b6631257db4b"
+    ]
+  },
+  {
+    "query_id": "EVAL-026",
+    "query": "Synthétisez les points clés de maintenance relatifs à : 7 Note The machine should be operated",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "4519fb8b-c82c-4cc3-ac30-9ad764cd5a08"
+    ]
+  },
+  {
+    "query_id": "EVAL-027",
+    "query": "Un technicien cherche des informations précises sur Pressure sensor 2 Suction valve 9 thermostat : que dit la notice ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "54ef483e-76b0-48e0-b484-71e18a33d786"
+    ]
+  },
+  {
+    "query_id": "EVAL-028",
+    "query": "Which exact technical passage explains 35 Note If the machine is operated?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "f6e43b58-9fed-4bce-91a2-4b291213f514"
+    ]
+  },
+  {
+    "query_id": "EVAL-029",
+    "query": "Pour une intervention terrain sur 30 OPERATING METHOD TO BE FOLLOWED IN, quelle référence documentaire consulter ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "6306f6b3-01b2-45e5-b779-e3030436159e"
+    ]
+  },
+  {
+    "query_id": "EVAL-030",
+    "query": "Donnez les détails techniques officiels concernant 34 Attention Keep in mind, that the.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "f4ea2b1b-8e39-4777-b5b1-9bf4402c46b1"
+    ]
+  },
+  {
+    "query_id": "EVAL-031",
+    "query": "Synthétisez les points clés de maintenance relatifs à : 2) label characteristic interval",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "3eaf518c-2156-469e-84fd-b3c9cf863e88"
+    ]
+  },
+  {
+    "query_id": "EVAL-032",
+    "query": "Un technicien cherche des informations précises sur 27 ESSENTIAL CHARACTERISTICS OF TOOLS All parts : que dit la notice ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "54a075e4-20dc-4c6b-afe1-e966d4f83145"
+    ]
+  },
+  {
+    "query_id": "EVAL-033",
+    "query": "Which exact technical passage explains 24 Attention Before starting the machine, check?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "59fd13b2-9cd0-4b89-bcab-117de0cc957d"
+    ]
+  },
+  {
+    "query_id": "EVAL-034",
+    "query": "Pour une intervention terrain sur 22 Note If the system pressure is, quelle référence documentaire consulter ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "2600c9be-7e67-4b2c-8c46-f33b79417f5a"
+    ]
+  },
+  {
+    "query_id": "EVAL-035",
+    "query": "Donnez les détails techniques officiels concernant 20 Main visualization: icons located on the.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "4053246b-0c3a-431f-b46e-5530868b8caf"
+    ]
+  },
+  {
+    "query_id": "EVAL-036",
+    "query": "Synthétisez les points clés de maintenance relatifs à : X power clamps tightening check X X",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "f3720968-90b3-4a0f-b312-47dca0188eec"
+    ]
+  },
+  {
+    "query_id": "EVAL-037",
+    "query": "Un technicien cherche des informations précises sur [29] Ilya Sutskever, Oriol Vinyals, and Quoc : que dit la notice ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "be55844b-bfd6-4b9e-8fba-e7dd4ab82e38"
+    ]
+  },
+  {
+    "query_id": "EVAL-038",
+    "query": "Which exact technical passage explains This consists of two linear transformations with?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "cb4de4a6-1075-4068-8f93-9f0ecbd924a4"
+    ]
+  },
+  {
+    "query_id": "EVAL-039",
+    "query": "Pour une intervention terrain sur [21] Minh-Thang Luong, Hieu Pham, and Christopher, quelle référence documentaire consulter ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "62a3d310-9417-498c-aaf9-5d1dffbf3198"
+    ]
+  },
+  {
+    "query_id": "EVAL-040",
+    "query": "Donnez les détails techniques officiels concernant 13 Attention Under no circumstances compressed air.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "0a78609c-e742-454c-b316-fb02a92f37ef"
+    ]
+  },
+  {
+    "query_id": "EVAL-041",
+    "query": "Synthétisez les points clés de maintenance relatifs à : BEFORE MAINTENANCE Before any maintenance operations, make",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "eae73e2e-8fda-457b-8cc6-c61c6ab36978"
+    ]
+  },
+  {
+    "query_id": "EVAL-042",
+    "query": "Un technicien cherche des informations précises sur 10 Attention The thermostat settings should be : que dit la notice ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "18b3231d-9596-4e25-b954-ee1e4fa09d38"
+    ]
+  },
+  {
+    "query_id": "EVAL-043",
+    "query": "Which exact technical passage explains Motivating our use of self-attention we consider?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "05e71d5a-ad91-451d-a85b-99dfc9890c98"
+    ]
+  },
+  {
+    "query_id": "EVAL-044",
+    "query": "Pour une intervention terrain sur 37 Attention Before any maintenance or repairs, quelle référence documentaire consulter ?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "1b48cc73-4290-4953-80c8-0c5b9872fe65"
+    ]
+  },
+  {
+    "query_id": "EVAL-045",
+    "query": "Donnez les détails techniques officiels concernant Problem Cause Solution --------------------------------------- ------------------------------------- ------------------------------------------ The.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "0e4fefab-1c82-4f7f-b9cb-ef3f7910c3b7"
+    ]
+  },
+  {
+    "query_id": "EVAL-046",
+    "query": "Synthétisez les points clés de maintenance relatifs à : Energy Tips – Pumping Systems Industrial Technologies",
+    "target_doc": "DOE_Pump_System_Survey.pdf",
+    "relevant_node_ids": [
+      "b71f251f-d0da-4929-b7a9-5b2aa956e27b"
+    ]
+  },
+  {
+    "query_id": "EVAL-047",
+    "query": "Un technicien cherche des informations précises sur Multi-head attention allows the model to jointly : que dit la notice ?",
+    "target_doc": "attention is all you need.pdf",
+    "relevant_node_ids": [
+      "24e7679f-9b7c-4b46-9f57-d8e94b5c0190"
+    ]
+  },
+  {
+    "query_id": "EVAL-048",
+    "query": "Which exact technical passage explains rope, dry clothes) to get the victim?",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "8003e462-4a6d-48d0-9e04-5c4237fe893c"
+    ]
+  },
+  {
+    "query_id": "EVAL-049",
+    "query": "Pour une intervention terrain sur Industrial Technologies Program Industries of the Future, quelle référence documentaire consulter ?",
+    "target_doc": "DOE_Pump_System_Survey.pdf",
+    "relevant_node_ids": [
+      "4ed1d003-030c-4aed-8498-673e0f130063"
+    ]
+  },
+  {
+    "query_id": "EVAL-050",
+    "query": "Donnez les détails techniques officiels concernant 32 DESCRIPTION OF THE ADJUSTMENT AND MAINTENANCE.",
+    "target_doc": "Berg_Rotary_Screw_Compressor_Manual.pdf",
+    "relevant_node_ids": [
+      "68a85844-d469-409e-a591-6baa81113d2d"
+    ]
+  }
+]
