@@ -207,6 +207,13 @@ def get_cached_mcp_runner():
     return MaintenanceWorkflowRunner()
 
 
+@st.cache_resource
+def get_cached_v2_pipeline():
+    """Cache the Étape 2 Multimodal RAG V2 pipeline (VLM/CLIP + RRF + Cross-Encoder Reranker)."""
+    from src.multimodal_rag import MultimodalRAGPipelineV2
+    return MultimodalRAGPipelineV2()
+
+
 # ==============================================================================
 # SIDEBAR : Gestion Documentaire & Configuration
 # ==============================================================================
@@ -321,8 +328,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tab_chat, tab_mcp, tab_gallery, tab_retriever = st.tabs([
+tab_chat, tab_v2, tab_mcp, tab_gallery, tab_retriever = st.tabs([
     "💬 Chat Agentique (ReAct)",
+    "🔬 Multimodal V2 & Reranker (Étape 2)",
     "🎫 Maintenance & MCP (Étape 3)",
     "🖼️ Médias & Tableaux Extraits",
     "🔍 Recherche Vectorielle Directe",
@@ -503,7 +511,144 @@ with tab_chat:
 
 
 # ------------------------------------------------------------------------------
-# ONGLET 2 : Maintenance & MCP (Étape 3 — LangGraph HITL + Serveur/Client MCP)
+# ONGLET 2 : Multimodal V2 & Reranker Fine-Tuné (Étape 2 — L2.1 à L2.6)
+# ------------------------------------------------------------------------------
+with tab_v2:
+    import json as _json
+
+    st.markdown("### 🔬 Pipeline Multimodal V2 : Analyse VLM/CLIP, Reranker Fine-Tuné & Sortie Pydantic")
+    st.caption(
+        "Combine fusion RRF (CLIP + lexical FR/EN), Cross-Encoder multilingue fine-tuné (`models/reranker_v1`), "
+        "contrôle qualité photo (netteté/contraste) et sortie structurée `MultimodalRAGResponse`."
+    )
+
+    col_v1, col_v2, col_v3 = st.columns([2.2, 1.3, 1.0])
+    with col_v1:
+        v2_query = st.text_input(
+            "Question technique :",
+            value="Comment faire la maintenance préventive d'une pompe ?",
+            key="v2_query_input",
+        )
+    with col_v2:
+        v2_mode = st.selectbox(
+            "Mode de reranking :",
+            ["finetuned", "base", "none"],
+            format_func=lambda m: {
+                "finetuned": "🎯 Reranker adapté (models/reranker_v1)",
+                "base": "⚖️ Reranker initial (mmarco-mMiniLMv2)",
+                "none": "⚡ Sans reranker (RRF seul)",
+            }[m],
+            key="v2_reranker_mode",
+        )
+    with col_v3:
+        v2_use_llm = st.checkbox("Synthèse Qwen 2.5", value=True, key="v2_use_llm")
+
+    v2_photo = st.file_uploader(
+        "Photographie d'équipement ou schéma (optionnel — contrôle netteté/contraste + VLM/CLIP) :",
+        type=["png", "jpg", "jpeg"],
+        key="v2_photo_upload",
+    )
+
+    if st.button("🚀 Exécuter le Pipeline Multimodal V2", type="primary", key="btn_run_v2"):
+        img_arg = None
+        if v2_photo is not None:
+            tmp_dir = Path("temp_queries")
+            tmp_dir.mkdir(exist_ok=True)
+            img_path_v2 = tmp_dir / f"v2_{v2_photo.name}"
+            img_path_v2.write_bytes(v2_photo.getbuffer())
+            img_arg = img_path_v2
+            st.image(Image.open(img_path_v2), caption="Image soumise au contrôle qualité & VLM/CLIP", width=260)
+
+        with st.spinner("Exécution RRF → Reranker Cross-Encoder → Sortie structurée Pydantic..."):
+            pipe_v2 = get_cached_v2_pipeline()
+            resp_v2 = pipe_v2.run(
+                query=v2_query,
+                image_input=img_arg,
+                reranker_mode=v2_mode,
+                top_k=max(top_k_val, 3),
+                use_llm=v2_use_llm,
+            )
+
+        # 1. Métriques de réponse
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Confiance", f"{resp_v2.confidence_score:.0%}")
+        m2.metric("Mode Reranker", resp_v2.reranker_mode)
+        m3.metric("Latence totale", f"{resp_v2.latency_ms:.0f} ms")
+
+        # 2. Alerte clarification / incertitudes
+        if resp_v2.clarification_needed and resp_v2.clarification_question:
+            st.warning(f"❓ **Demande de clarification :** {resp_v2.clarification_question}")
+        if resp_v2.uncertainties:
+            st.info("⚠️ **Incertitudes signalées :** " + " | ".join(resp_v2.uncertainties))
+
+        # 3. Analyse VLM / Qualité image
+        if resp_v2.vlm_analysis is not None:
+            va = resp_v2.vlm_analysis
+            q = va.quality
+            with st.expander(f"📷 Analyse visuelle ({va.backend_used} — {va.model_name})", expanded=True):
+                st.markdown(
+                    f"**Catégorie détectée :** `{va.detected_category}` (confiance `{va.confidence:.0%}`)  \n"
+                    f"**Qualité photo :** `{q.width}×{q.height} px` | Netteté=`{q.sharpness_score}` | "
+                    f"Luminosité=`{q.brightness_mean}` | Contraste=`{q.contrast_std}` | Exploitable=`{q.is_acceptable}`"
+                )
+                st.write(va.description)
+
+        # 4. Réponse synthétisée
+        st.markdown('<div class="answer-title">✨ Réponse structurée (MultimodalRAGResponse)</div>', unsafe_allow_html=True)
+        st.markdown(resp_v2.answer)
+
+        # 5. Citations vérifiables avant / après reranking
+        if resp_v2.citations:
+            st.markdown("#### 📚 Citations vérifiables (score avant vs après reranking)")
+            cit_rows = [
+                {
+                    "Document": c.doc_name,
+                    "Page": c.page,
+                    "Type": c.node_type,
+                    "Score RRF (avant)": c.score_before_rerank,
+                    "Score Reranker (après)": c.score_after_rerank,
+                    "Extrait": c.snippet[:160] + "...",
+                }
+                for c in resp_v2.citations
+            ]
+            st.dataframe(cit_rows, use_container_width=True)
+
+        with st.expander("🧾 Voir le JSON Pydantic complet (`MultimodalRAGResponse`)", expanded=False):
+            st.json(resp_v2.model_dump())
+
+    # Affichage du rapport comparatif des métriques L2.5 si disponible
+    eval_res_path = Path("data/eval_results.json")
+    if eval_res_path.exists():
+        st.divider()
+        st.markdown("#### 📊 Benchmark Comparatif L2.5 (50 requêtes séparées, zéro fuite)")
+        eval_data = _json.loads(eval_res_path.read_text(encoding="utf-8"))
+        rows_eval = []
+        for mode_key, label in [
+            ("none", "1. Sans reranker (RRF seul)"),
+            ("base", "2. Reranker initial (mmarco-mMiniLMv2)"),
+            ("finetuned", "3. Reranker adapté (models/reranker_v1)"),
+        ]:
+            if mode_key in eval_data.get("modes", {}):
+                s = eval_data["modes"][mode_key]
+                rows_eval.append({
+                    "Configuration": label,
+                    "nDCG@5": s["nDCG@5"],
+                    "MRR@10": s["MRR@10"],
+                    "Recall@5": s["Recall@5"],
+                    "Latence moy. (ms)": s["avg_latency_ms"],
+                })
+        st.dataframe(rows_eval, use_container_width=True)
+        tm = eval_data.get("training_metrics")
+        if tm:
+            st.caption(
+                f"Fine-tuning CPU : {tm['trainable_params']/1e6:.2f} M / {tm['total_params']/1e6:.2f} M paramètres "
+                f"({tm['trainable_percent']} %) — val_roc_auc : {tm['val_roc_auc_before']:.4f} → {tm['val_roc_auc_after']:.4f} "
+                f"en {tm['duration_sec']:.1f} s."
+            )
+
+
+# ------------------------------------------------------------------------------
+# ONGLET 3 : Maintenance & MCP (Étape 3 — LangGraph HITL + Serveur/Client MCP)
 # ------------------------------------------------------------------------------
 with tab_mcp:
     st.markdown("### 🎫 Orchestration Agentique & MCP — Maintenance Contrôlée (Étape 3)")

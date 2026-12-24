@@ -1,0 +1,52 @@
+{
+  "benchmark_queries": 50,
+  "modes": {
+    "none": {
+      "nDCG@5": 0.3573,
+      "MRR@10": 0.3483,
+      "Recall@5": 0.4833,
+      "avg_latency_ms": 58.5
+    },
+    "base": {
+      "nDCG@5": 0.7007,
+      "MRR@10": 0.729,
+      "Recall@5": 0.72,
+      "avg_latency_ms": 1202.7
+    },
+    "finetuned": {
+      "nDCG@5": 0.7187,
+      "MRR@10": 0.74,
+      "Recall@5": 0.7333,
+      "avg_latency_ms": 1285.8
+    }
+  },
+  "training_metrics": {
+    "model_version": "reranker_v1",
+    "base_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "device": "cpu",
+    "unfrozen_last_layers": 4,
+    "trainable_params": 7246081,
+    "total_params": 117641089,
+    "trainable_percent": 6.16,
+    "train_examples": 1020,
+    "val_examples": 180,
+    "epochs": 2,
+    "val_roc_auc_before": 0.9172,
+    "val_roc_auc_after": 0.9698,
+    "duration_sec": 797.7,
+    "epoch_history": [
+      {
+        "epoch": 1,
+        "avg_loss": 0.2331,
+        "val_roc_auc": 0.9609,
+        "duration_sec": 334.9
+      },
+      {
+        "epoch": 2,
+        "avg_loss": 0.1586,
+        "val_roc_auc": 0.9698,
+        "duration_sec": 205.3
+      }
+    ]
+  }
+}
